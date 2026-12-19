@@ -15,7 +15,7 @@
 <script src="decos.js"></script>
 <script>
 "use strict";
-versionJeu("v1");
+versionJeu("v2");
 /* MON SAPIN : la section toujours ouverte. La première fois, Mayez monte son sapin (tronc, branches, étoile).
    Ensuite il y accroche, quand il veut, tout ce qu'il a ramassé pendant la chasse. Tout est gardé dans le téléphone.
    (Fait à partir de « Construis le sapin ».) Construis le sapin : Mayez glisse le tronc, puis les branches de la plus grande (en bas) à la plus petite (en haut),
@@ -240,6 +240,17 @@ const retour = document.createElement("button"); retour.id = "retourChasse"; ret
 retour.style.cssText = "position:fixed;z-index:55;left:10px;top:max(10px,env(safe-area-inset-top));width:56px;height:56px;border:none;border-radius:50%;background:rgba(0,0,0,.4);font-size:28px";
 retour.onclick = () => { garder(); if (window.parent !== window && window.parent.fermerMonSapin) window.parent.fermerMonSapin(); else location.href = "../mayez.html"; };
 document.body.appendChild(retour);
+// « Tout enlever » : toutes les décorations retournent dans le panier (le sapin reste construit)
+const toutEnlever = document.createElement("button"); toutEnlever.id = "toutEnlever"; toutEnlever.textContent = "🧹 Tout enlever";
+toutEnlever.style.cssText = "position:fixed;z-index:55;right:10px;top:max(10px,env(safe-area-inset-top));height:50px;padding:0 16px;border:none;border-radius:25px;background:rgba(0,0,0,.45);color:#fff;font:bold 17px system-ui,sans-serif;white-space:nowrap";
+toutEnlever.hidden = true;
+toutEnlever.onclick = async () => {
+  if (!(await demander("Tout enlever du sapin ?", "Les décorations retournent dans le panier.", "🧹"))) return;
+  for (const p of pieces) if (p.type === "boule" && p.pose) { p.pose = false; p.tient = false; }
+  placerPieces(); garder(); Son.pouf(); Son.note(660, 0.15, 0.05, "sine", 0.05);
+};
+document.body.appendChild(toutEnlever);
+setInterval(() => { toutEnlever.hidden = !(joue && attendu() === "libre" && pieces.some(p => p.type === "boule" && p.pose)); }, 400);
 // dans le panier vide : un petit mot
 const vide = document.createElement("div"); vide.id = "panierVide"; vide.textContent = "Ramasse des décorations pendant la chasse\u00a0!";
 vide.style.cssText = "position:fixed;z-index:5;left:0;right:0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 40px);text-align:center;padding:0 12px;font:bold 17px system-ui,sans-serif;color:rgba(255,255,255,.85);text-shadow:0 1px 3px #000;pointer-events:none";

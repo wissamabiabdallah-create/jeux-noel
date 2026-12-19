@@ -128,6 +128,16 @@ async function victoire({ phrase, emoji = "🏆" }) {
   await Son.dire(phrase);
   $("rejouer").onclick = () => location.reload();
 }
+/* une question Oui / Non, dans une carte (rend true pour Oui) */
+function demander(texte, sous = "", emoji = "❓") {
+  return new Promise(ok => {
+    const d = document.createElement("div"); d.className = "question";
+    d.innerHTML = `<div class="carteJeu"><div class="grosEmoji">${emoji}</div><div class="titreJeu"><h1>${texte}</h1>${sous ? `<p>${sous}</p>` : ""}</div><div class="ouiNon"><button class="oui">Oui</button><button class="non">Non</button></div></div>`;
+    document.body.appendChild(d);
+    const fin = r => { d.remove(); ok(r); };
+    d.querySelector(".oui").onclick = () => fin(true); d.querySelector(".non").onclick = () => fin(false);
+  });
+}
 const $ = id => document.getElementById(id);
 function versionJeu(v) { const d = document.createElement("div"); d.textContent = v; d.style.cssText = "position:fixed;z-index:50;right:6px;top:max(4px,env(safe-area-inset-top));font:10px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none"; document.body.appendChild(d); }
 const hasard = (a, b) => a + Math.random() * (b - a);

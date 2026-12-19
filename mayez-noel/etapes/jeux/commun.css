@@ -37,3 +37,12 @@ html,body{margin:0; height:100%; overflow:hidden; background:#06122e; color:#fff
 .compteur{white-space:nowrap; flex-wrap:nowrap; width:max-content; max-width:calc(100vw - 16px); align-items:center}
 .compteur > *{flex:none}
 #aideJeu:empty{display:none}
+
+/* question Oui / Non */
+.question{position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(5,12,35,.72)}
+.question .titreJeu h1{font-size:26px}
+.ouiNon{display:flex; gap:14px; justify-content:center; margin-top:6px}
+.ouiNon button{min-width:110px; padding:14px 22px; border:none; border-radius:22px; font:bold 24px system-ui,sans-serif; color:#fff}
+.ouiNon .oui{background:#e53935; box-shadow:0 5px 0 #9e1f1c}
+.ouiNon .non{background:#2e7d32; box-shadow:0 5px 0 #1b4d1f}
+.ouiNon button:active{transform:translateY(3px); box-shadow:none}

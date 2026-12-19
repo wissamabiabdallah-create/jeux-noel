@@ -21,10 +21,26 @@
   #autorisation p{margin:0; font-size:19px; line-height:1.45; max-width:420px}
   .gros{padding:20px 34px; border:none; border-radius:26px; background:#e53935; color:#fff; font-size:25px; font-weight:bold; box-shadow:0 6px 0 #9e1f1c}
   .gros:active{transform:translateY(4px); box-shadow:0 2px 0 #9e1f1c}
-  #accueil{z-index:4; pointer-events:none}
-  #carte{pointer-events:auto; display:flex; flex-direction:column; align-items:center; gap:18px; padding:26px 30px; border-radius:30px; background:rgba(11,61,46,.82); box-shadow:0 10px 30px rgba(0,0,0,.4)}
-  #carte h2{margin:0; font-size:38px}
-  #commencer{background:#2e7d32; box-shadow:0 6px 0 #1b4d1f}
+  #accueil{z-index:6; background:radial-gradient(circle at 50% 18%, #1e6b4f, #0b3d2e 62%, #06281e); overflow-y:auto; justify-content:flex-start; padding:max(16px,env(safe-area-inset-top)) 14px 14px; gap:10px}
+  #accueil::before{content:""; position:fixed; inset:0; pointer-events:none; background-image:radial-gradient(2px 2px at 20% 30%,#fff8,transparent),radial-gradient(2px 2px at 70% 12%,#fff8,transparent),radial-gradient(3px 3px at 85% 60%,#fff6,transparent),radial-gradient(2px 2px at 35% 80%,#fff7,transparent),radial-gradient(2px 2px at 55% 45%,#fff5,transparent); }
+  #carte{position:relative; display:flex; flex-direction:column; align-items:stretch; gap:10px; width:min(94vw,440px); padding:16px 16px 14px; border-radius:30px; background:rgba(255,255,255,.1); border:2px solid rgba(255,255,255,.18); box-shadow:0 14px 34px rgba(0,0,0,.35); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
+  #carte h1{margin:0; text-align:center; font-size:clamp(26px,8vw,36px); color:#ffe082; text-shadow:0 3px 0 #8a5a00}
+  #carte h2{margin:0; text-align:center; font-size:20px; font-weight:600}
+  #carte .gros{width:100%; padding:13px 18px; font-size:21px}
+  #etapes{display:flex; flex-direction:column; gap:5px; padding:8px; border-radius:20px; background:rgba(0,0,0,.22)}
+  .etape{display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:13px; background:rgba(255,255,255,.07); font-size:16.5px; line-height:1.2; text-align:left}
+  .etape .ic{font-size:23px; width:30px; text-align:center}
+  .etape .nom{flex:1}
+  .etape .st{font-size:18px}
+  #accueil .mini{margin:0; font-size:9px; line-height:1.25; color:rgba(255,255,255,.6); text-align:center}
+  #accueil .mini a{color:inherit}
+  .etape.faite{background:rgba(105,240,174,.16)}
+  .etape.prochaine{background:rgba(255,213,74,.2); outline:2px solid rgba(255,213,74,.7)}
+  .etape.attente{opacity:.55}
+  #question{background:rgba(4,26,18,.85); z-index:40}
+  #question .boite{background:#fffdf6; color:#222; border-radius:24px; padding:22px; max-width:440px; font:20px/1.45 system-ui,sans-serif}
+  #question .gros{margin:6px; min-width:120px}
+  #commencer{background:#1e88e5; box-shadow:0 6px 0 #105ea8}
   #bandeau{position:fixed; z-index:3; left:50%; top:max(14px,env(safe-area-inset-top)); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.65); font-size:21px; line-height:1.3; text-align:center; transition:opacity .4s}
   #recommencer{position:fixed; z-index:3; right:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(0,0,0,.5); font-size:28px}
   #etat{position:fixed; z-index:3; pointer-events:none; left:8px; right:80px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 30px); font:12px/1.35 ui-monospace,Menlo,monospace; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:pre-wrap}
@@ -59,7 +75,7 @@
   #decorer{position:fixed; z-index:6; white-space:nowrap; font-size:23px; left:50%; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 120px); transform:translateX(-50%)}
   #jeuCadre{position:fixed; inset:0; z-index:30; background:#0b3d2e}
   #jeuCadre iframe{position:absolute; inset:0; width:100%; height:100%; border:0}
-  #fermerJeu{position:absolute; z-index:2; left:8px; bottom:calc(max(8px,env(safe-area-inset-bottom)) + 4px); width:34px; height:34px; border:none; border-radius:50%; background:rgba(0,0,0,.35); color:rgba(255,255,255,.7); font-size:16px}
+  #fermerJeu{position:absolute; z-index:2; left:8px; bottom:calc(max(8px,env(safe-area-inset-bottom)) + 4px); width:42px; height:42px; border:none; border-radius:50%; background:rgba(0,0,0,.4); color:rgba(255,255,255,.85); font-size:19px}
   #monSapin{position:fixed; z-index:4; left:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(46,125,50,.85); font-size:30px; box-shadow:0 0 14px rgba(255,236,150,.6)}
   #cadeauFin{position:fixed; z-index:6; white-space:nowrap; font-size:23px; left:50%; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 44px); transform:translateX(-50%)}
   [hidden]{display:none !important}
@@ -77,16 +93,21 @@
 
 <div id="accueil" class="ecran" hidden>
   <div id="carte">
+    <h1>🎄 Mayez à Noël</h1>
     <h2>Bonjour Mayez ! 👋</h2>
+    <div id="etapes"></div>
     <button id="continuer" class="gros" hidden>▶️ Continuer</button>
-    <button id="commencer" class="gros">▶️ Commencer le jeu</button>
+    <button id="commencer" class="gros">✨ Nouvelle partie</button>
+    <button id="cadeauAccueil" class="gros" hidden style="background:#8e24aa;box-shadow:0 6px 0 #5a1270">🎁 Ouvrir mon cadeau</button>
     <button id="monSapinAccueil" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">🎄 Mon sapin</button>
   </div>
+  <p class="mini">Réalité augmentée : moteur 8th Wall © 2026 Niantic Spatial, Inc. Tous droits réservés. Utilisé sous la <a href="../ar/xr/LICENSE.txt" target="_blank">licence XR Engine de Niantic Spatial</a>, fourni sans garantie. three.js : licence MIT.</p>
 </div>
 
 <div id="bandeau" hidden></div>
 <button id="recommencer" hidden aria-label="Retour à l'accueil">🏠</button>
 <div id="maison" class="ecran" hidden><div class="boite"><div style="font-size:54px">🏠</div><p>Revenir au début ?<br><small>La chasse est gardée, on pourra la continuer.</small></p><button id="maisonOui" class="gros">Oui</button> <button id="maisonNon" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">Non</button></div></div>
+<div id="question" class="ecran" hidden><div class="boite"><div id="questionEmoji" style="font-size:54px">❓</div><p id="questionTexte"></p><button id="questionOui" class="gros">Oui</button> <button id="questionNon" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">Non</button></div></div>
 <div id="fleche" hidden>➡️</div>
 <div id="compteur" hidden>🎄 0</div>
 <div id="panier" hidden></div>
@@ -166,7 +187,7 @@ let chasse = false, trouves = 0, tempsMarche = 0, dActuelle = 0, aLEcran = false
 let phase = "", derniereAide = 0, cote = "", disparait = 0;
 const MARCHE_PAR_SAPIN = 15, PREMIER = 5, NB_SAPINS = 5;
 // le jeu caché dans chaque sapin (les jeux sont ouverts tels quels, sans changer leur code)
-const JEUX = [{ id: "traineau", v: 6 }, { id: "boules", v: 6 }, { id: "memoire", v: 3 }, { id: "rennes", v: 2 }, { id: "pere-noel", v: 1 }];
+const JEUX = [{ id: "traineau", v: 6 }, { id: "boules", v: 6 }, { id: "memoire", v: 3 }, { id: "rennes", v: 2 }, { id: "pere-noel", v: 2 }];
 const MOMENTS_DECO = [3, 8, 12];   // secondes de marche où une décoration apparaît devant lui (3 entre deux sapins)   // secondes de marche avant chaque sapin (le premier vient vite)
 
 /* ---------- les pas : comme le podomètre de l'iPhone, d'après les secousses du téléphone ---------- */
@@ -339,7 +360,20 @@ function fermerJeu() {
   if (scene) scene.visible = true; derniereImage = performance.now(); setTimeout(() => { enPause = false; }, 4000);
   note("jeu fini, retour à la chasse"); gagnerAccessoire();
 }
-$("fermerJeu").onclick = () => fermerJeu();
+$("fermerJeu").onclick = async () => {
+  if (phase !== "jeu") return;
+  if (!(await demander("Es-tu sûr de vouloir quitter ce jeu ?<br><small>Tu n'auras pas la récompense de ce sapin.</small>", "✕"))) return;
+  quitterJeu();
+};
+function quitterJeu() {
+  if (phase !== "jeu") return;
+  const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank";
+  if (scene) scene.visible = true; derniereImage = performance.now(); setTimeout(() => { enPause = false; }, 4000);
+  note("jeu quitté, pas de récompense");
+  if (trouves >= NB_SAPINS) { finChasse(); return; }
+  phase = "marche"; tempsMarche = 0; prochainMoment = 0;
+  bandeau("🚶 Marche dans la maison, un autre sapin va apparaître"); dire("chasse_marche");
+}
 
 /* ---------- la collection : décorations ramassées en marchant, accessoire gagné à chaque sapin ---------- */
 let enPause = false, collection = { objets: [] }, deco = null, decosVues = 0, introDeco = false, prochainMoment = 0;
@@ -348,7 +382,27 @@ function iconeCanvas(forme, col, taille = 60) { const c = document.createElement
 const CLE_PARTIE = "mayez-partie";
 function garderPartie(fini = false) { try { localStorage.setItem(CLE_PARTIE, JSON.stringify({ trouves, objets: collection.objets, fini, quand: Date.now() })); } catch (e) {} }
 function lirePartie() { try { const p = JSON.parse(localStorage.getItem(CLE_PARTIE) || "null"); if (p && !p.fini && p.trouves > 0 && Date.now() - p.quand < 3 * 864e5) return p; } catch (e) {} return null; }
-function majAccueil() { const p = lirePartie(), b = $("continuer"); b.hidden = !p; if (p) b.textContent = "▶️ Continuer (🎄 " + p.trouves + " / " + NB_SAPINS + ")"; $("commencer").textContent = p ? "🔄 Nouvelle chasse" : "▶️ Commencer le jeu"; }
+const NOMS_JEUX = { traineau: ["🛷", "Le traîneau"], boules: ["⛄", "Les boules de neige"], memoire: ["🃏", "Le jeu de mémoire"], rennes: ["🦌", "Les rennes"], "pere-noel": ["🎅", "Le Père Noël"] };
+function partieFinie() { try { const p = JSON.parse(localStorage.getItem(CLE_PARTIE) || "null"); return !!(p && p.fini); } catch (e) { return false; } }
+// la page d'accueil : la chasse en étapes, comme les leçons d'un chapitre
+function majAccueil() {
+  const p = lirePartie(), finie = !p && partieFinie(), n = finie ? NB_SAPINS : p ? p.trouves : 0, b = $("continuer");
+  b.hidden = !p; if (p) b.textContent = "▶️ Continuer (🎄 " + p.trouves + " / " + NB_SAPINS + ")";
+  $("commencer").textContent = p || finie ? "✨ Nouvelle partie" : "▶️ Commencer la chasse";
+  $("cadeauAccueil").hidden = !finie;
+  $("etapes").innerHTML = JEUX.slice(0, NB_SAPINS).map((j, i) => {
+    const [ic, nom] = NOMS_JEUX[j.id] || ["🎄", j.id], cl = i < n ? "faite" : i === n && p ? "prochaine" : "attente";
+    return '<div class="etape ' + cl + '"><span class="ic">' + ic + '</span><span class="nom">' + (i + 1) + ". " + nom + '</span><span class="st">' + (i < n ? "✅" : i === n && p ? "▶️" : "🎄") + "</span></div>";
+  }).join("") + '<div class="etape ' + (finie ? "faite" : "attente") + '"><span class="ic">🎁</span><span class="nom">Le cadeau</span><span class="st">' + (finie ? "✅" : "🔒") + "</span></div>";
+}
+// une question Oui / Non (rend true pour Oui)
+function demander(texte, emoji = "❓") {
+  return new Promise(ok => {
+    $("questionTexte").innerHTML = texte; $("questionEmoji").textContent = emoji; $("question").hidden = false;
+    const fin = r => { $("question").hidden = true; $("questionOui").onclick = $("questionNon").onclick = null; ok(r); };
+    $("questionOui").onclick = () => fin(true); $("questionNon").onclick = () => fin(false);
+  });
+}
 function majPanier() {
   const o = collection.objets, n = f => o.filter(q => f(q.forme)).length, p = $("panier"); p.innerHTML = "";
   for (const [forme, col, compte] of [["boule", "#e53935", n(f => f === "boule")], ["flocon", "", n(f => f === "flocon")], ["biscuit", "", n(f => f === "biscuit")], ["etoile", "", n(f => f === "etoile")], ["cloche", "", n(f => !["boule", "flocon", "biscuit", "etoile"].includes(f))]]) {
@@ -404,7 +458,7 @@ function finChasse() {
   bandeau("🎉 Tu as trouvé " + NB_SAPINS + " sapins !"); magie(); dire(NB_SAPINS === 5 ? "chasse_fin" : "chasse_fin4"); $("decorer").hidden = false; $("cadeauFin").hidden = false; $("decorer").style.bottom = "calc(max(16px,env(safe-area-inset-bottom)) + 130px)"; note("fin de la chasse : " + collection.objets.length + " objets");
 }
 $("decorer").onclick = () => ouvrirMonSapin();
-$("cadeauFin").onclick = () => { location.href = "jeux/cadeau.html?v=2"; };
+$("cadeauFin").onclick = () => { location.href = "jeux/cadeau.html?v=3"; };
 /* ---------- « Mon sapin » : toujours ouvert, par-dessus la chasse (la caméra se met en pause) ---------- */
 let phaseAvant = "";
 function ouvrirMonSapin() {
@@ -412,7 +466,7 @@ function ouvrirMonSapin() {
   phaseAvant = phase; phase = "monsapin"; enPause = true; note("mon sapin ouvert");
   // la caméra reste ouverte derrière (pas de nouvelle autorisation)
   const cadre = $("jeuCadre"), f = cadre.querySelector("iframe"); f.onload = null;
-  f.src = "jeux/mon-sapin.html?v=1&t=" + Date.now(); cadre.hidden = false; $("fermerJeu").hidden = true;
+  f.src = "jeux/mon-sapin.html?v=2&t=" + Date.now(); cadre.hidden = false; $("fermerJeu").hidden = true;
 }
 window.fermerMonSapin = () => {
   if (phase !== "monsapin") return;
@@ -505,7 +559,12 @@ function lancerChasse(reprise) {
   chasse = true; phase = "debut"; tempsMarche = 0; garderPartie();
   bandeau("🚶 Marche dans la maison et cherche les sapins !"); note(reprise ? "partie continuée (" + trouves + " sapins)" : "nouvelle chasse");
 }
-$("commencer").onclick = async () => { lancerChasse(null); await dire("parti"); dire("chasse_debut"); };
+$("commencer").onclick = async () => {
+  debloquerSon();
+  if (lirePartie() && !(await demander("Commencer une nouvelle partie ?<br><small>La chasse en cours sera effacée. Les décorations de ton sapin restent.</small>", "✨"))) return;
+  lancerChasse(null); await dire("parti"); dire("chasse_debut");
+};
+$("cadeauAccueil").onclick = () => { location.href = "jeux/cadeau.html?v=3"; };
 $("continuer").onclick = async () => { const p = lirePartie(); lancerChasse(p); dire("chasse_marche"); };
 // la petite maison : revenir à l'accueil (la partie reste gardée)
 $("recommencer").onclick = () => { debloquerSon(); $("maison").hidden = false; };
