@@ -21,6 +21,16 @@
   #autorisation p{margin:0; font-size:19px; line-height:1.45; max-width:420px}
   .gros{padding:20px 34px; border:none; border-radius:26px; background:#e53935; color:#fff; font-size:25px; font-weight:bold; box-shadow:0 6px 0 #9e1f1c}
   .gros:active{transform:translateY(4px); box-shadow:0 2px 0 #9e1f1c}
+  #chargement{display:flex; flex-direction:column; align-items:center; gap:10px}
+  #chargement p{margin:0; font-size:21px; font-weight:600}
+  .sapinBrille{position:relative; width:170px; height:170px; display:flex; align-items:center; justify-content:center}
+  .sapinBrille span{font-size:110px; animation:brille 1.6s ease-in-out infinite; filter:drop-shadow(0 0 18px rgba(255,236,150,.8))}
+  .sapinBrille i{position:absolute; left:50%; top:50%; width:10px; height:10px; margin:-5px; border-radius:50%; background:#ffe082; box-shadow:0 0 10px 3px rgba(255,224,130,.9); animation:tourne 3s linear infinite}
+  .sapinBrille i:nth-of-type(2){animation-delay:-.6s; background:#ff8a80} .sapinBrille i:nth-of-type(3){animation-delay:-1.2s; background:#80d8ff} .sapinBrille i:nth-of-type(4){animation-delay:-1.8s} .sapinBrille i:nth-of-type(5){animation-delay:-2.4s; background:#b9f6ca}
+  @keyframes brille{0%,100%{transform:scale(1)} 50%{transform:scale(1.08)}}
+  @keyframes tourne{from{transform:rotate(0deg) translateX(78px)} to{transform:rotate(360deg) translateX(78px)}}
+  .points{display:flex; gap:8px} .points b{width:10px; height:10px; border-radius:50%; background:#fff; animation:saute 1s ease-in-out infinite} .points b:nth-child(2){animation-delay:.15s} .points b:nth-child(3){animation-delay:.3s}
+  @keyframes saute{0%,100%{opacity:.3; transform:translateY(0)} 50%{opacity:1; transform:translateY(-7px)}}
   #accueil{z-index:6; background:radial-gradient(circle at 50% 18%, #1e6b4f, #0b3d2e 62%, #06281e); overflow-y:auto; justify-content:flex-start; padding:max(16px,env(safe-area-inset-top)) 14px 14px; gap:10px}
   #accueil::before{content:""; position:fixed; inset:0; pointer-events:none; background-image:radial-gradient(2px 2px at 20% 30%,#fff8,transparent),radial-gradient(2px 2px at 70% 12%,#fff8,transparent),radial-gradient(3px 3px at 85% 60%,#fff6,transparent),radial-gradient(2px 2px at 35% 80%,#fff7,transparent),radial-gradient(2px 2px at 55% 45%,#fff5,transparent); }
   #carte{position:relative; display:flex; flex-direction:column; align-items:stretch; gap:10px; width:min(94vw,440px); padding:16px 16px 14px; border-radius:30px; background:rgba(255,255,255,.1); border:2px solid rgba(255,255,255,.18); box-shadow:0 14px 34px rgba(0,0,0,.35); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
@@ -89,6 +99,7 @@
   <p>Pour jouer, le jeu a besoin du son, du micro, de la caméra et des mouvements du téléphone.</p>
   <button id="autoriser" class="gros">✅ Autoriser</button>
   <p id="aideAuto" hidden></p>
+  <div id="chargement" hidden><div class="sapinBrille"><span>🎄</span><i></i><i></i><i></i><i></i><i></i></div><p>La magie de Noël se prépare</p><div class="points"><b></b><b></b><b></b></div></div>
 </div>
 
 <div id="accueil" class="ecran" hidden>
@@ -549,6 +560,8 @@ $("autoriser").onclick = async () => {
   try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") demandes.push(DeviceOrientationEvent.requestPermission().catch(() => "denied")); } catch (e) {}
   const rep = await Promise.all(demandes);
   if (rep.includes("denied")) { erreur("<b>Les mouvements du téléphone sont refusés.</b><br><br>Ferme Safari complètement, rouvre ce lien et touche <b>Autoriser</b> quand l'iPhone le demande."); return; }
+  // pendant que le micro et la caméra s'ouvrent : un sapin qui brille
+  $("autoriser").hidden = true; $("autorisation").querySelector("p").hidden = true; $("chargement").hidden = false;
   await autoriserMicro();
   const lancer = () => { try { demarrerXR(); } catch (e) { erreur("<b>La magie n'a pas pu démarrer.</b><br><small>" + String(e && e.message).slice(0, 100) + "</small>"); } };
   if (window.XR8) lancer(); else window.addEventListener("xrloaded", lancer, { once: true });
