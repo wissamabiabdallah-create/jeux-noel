@@ -97,13 +97,13 @@ function accueil({ titre, emoji, texte, besoin = {}, demarrer }) {
 /* confettis et étoiles de fête, dessinés sur une toile au-dessus de tout */
 const Fete = {
   toile: null, x: null, bouts: [], actif: false,
-  init() { if (this.toile) return; const c = this.toile = document.createElement("canvas"); c.id = "feteToile"; document.body.appendChild(c); this.x = c.getContext("2d"); const t = () => { const r = Math.min(2, devicePixelRatio || 1); c.width = innerWidth * r; c.height = innerHeight * r; this.r = r; }; t(); addEventListener("resize", t); },
+  init() { if (this.toile) return; const c = this.toile = document.createElement("canvas"); c.id = "feteToile"; document.body.appendChild(c); this.x = c.getContext("2d"); const t = () => { const r = Math.min(1.5, devicePixelRatio || 1); c.width = innerWidth * r; c.height = innerHeight * r; this.r = r; }; t(); addEventListener("resize", t); },
   eclat(px, py, n = 26, couleurs = ["#ffd54a", "#fff3b0", "#ff8a80", "#80d8ff", "#b9f6ca"]) {
     this.init(); const r = this.r;
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 260; this.bouts.push({ x: px * r, y: py * r, vx: Math.cos(a) * v * r, vy: Math.sin(a) * v * r - 80 * r, vie: 0.9 + Math.random() * 0.5, age: 0, c: couleurs[i % couleurs.length], t: Math.random() < 0.5 ? "etoile" : "rond", s: (3 + Math.random() * 4) * r, rot: Math.random() * 6 }); }
     this.lancer();
   },
-  pluie(ms = 2500) { this.init(); const fin = performance.now() + ms; const go = () => { if (performance.now() > fin) return; for (let i = 0; i < 6; i++) this.bouts.push({ x: Math.random() * this.toile.width, y: -10, vx: (Math.random() - .5) * 60 * this.r, vy: (120 + Math.random() * 160) * this.r, vie: 3, age: 0, c: ["#ffd54a", "#e53935", "#43a047", "#1e88e5", "#ffffff", "#ab47bc"][Math.floor(Math.random() * 6)], t: "papier", s: (5 + Math.random() * 5) * this.r, rot: Math.random() * 6 }); requestAnimationFrame(go); }; go(); this.lancer(); },
+  pluie(ms = 2500) { this.init(); const fin = performance.now() + ms; const go = () => { if (performance.now() > fin) return; for (let i = 0; i < (this.bouts.length < 420 ? 4 : 0); i++) this.bouts.push({ x: Math.random() * this.toile.width, y: -10, vx: (Math.random() - .5) * 60 * this.r, vy: (120 + Math.random() * 160) * this.r, vie: 3, age: 0, c: ["#ffd54a", "#e53935", "#43a047", "#1e88e5", "#ffffff", "#ab47bc"][Math.floor(Math.random() * 6)], t: "papier", s: (5 + Math.random() * 5) * this.r, rot: Math.random() * 6 }); requestAnimationFrame(go); }; go(); this.lancer(); },
   lancer() {
     if (this.actif) return; this.actif = true; let avant = performance.now();
     const boucle = n => {
@@ -112,13 +112,12 @@ const Fete = {
       for (const b of this.bouts) {
         b.vy += (b.t === "papier" ? 40 : 420) * this.r * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.rot += dt * 6;
         const al = 1 - b.age / b.vie; x.globalAlpha = Math.max(0, al); x.fillStyle = b.c;
-        x.save(); x.translate(b.x, b.y); x.rotate(b.rot);
+        const co = Math.cos(b.rot), si = Math.sin(b.rot); x.setTransform(co, si, -si, co, b.x, b.y);
         if (b.t === "etoile") { x.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? b.s * 0.45 : b.s, a = i / 10 * Math.PI * 2; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.fill(); }
         else if (b.t === "papier") { x.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2 * Math.abs(Math.cos(b.rot))); }
         else { x.beginPath(); x.arc(0, 0, b.s * 0.6, 0, 7); x.fill(); }
-        x.restore();
       }
-      x.globalAlpha = 1;
+      x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
       if (this.bouts.length) requestAnimationFrame(boucle); else { this.actif = false; x.clearRect(0, 0, this.toile.width, this.toile.height); }
     };
     requestAnimationFrame(boucle);
