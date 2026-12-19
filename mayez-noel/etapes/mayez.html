@@ -31,6 +31,10 @@
   @keyframes tourne{from{transform:rotate(0deg) translateX(78px)} to{transform:rotate(360deg) translateX(78px)}}
   .points{display:flex; gap:8px} .points b{width:10px; height:10px; border-radius:50%; background:#fff; animation:saute 1s ease-in-out infinite} .points b:nth-child(2){animation-delay:.15s} .points b:nth-child(3){animation-delay:.3s}
   @keyframes saute{0%,100%{opacity:.3; transform:translateY(0)} 50%{opacity:1; transform:translateY(-7px)}}
+  #rideau{position:fixed; inset:0; z-index:36; pointer-events:none; opacity:0; transition:opacity .28s ease; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(1.5px 1.5px at 12% 20%,#fff,transparent),radial-gradient(2px 2px at 78% 14%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#fff,transparent),radial-gradient(2px 2px at 88% 76%,#ffe082,transparent),radial-gradient(1.5px 1.5px at 25% 88%,#fff,transparent),radial-gradient(2px 2px at 60% 35%,#ffe082,transparent),radial-gradient(circle at 50% 45%,#22407e,#0b1d4a 70%)}
+  #rideau span{font-size:96px; transform:scale(.6) rotate(-20deg); transition:transform .5s cubic-bezier(.2,1.6,.4,1); filter:drop-shadow(0 0 24px rgba(255,224,130,.9))}
+  #rideau.on{opacity:1; transition-duration:.1s} #rideau.on span{transform:scale(1) rotate(0)}
   #accueil{z-index:6; background:radial-gradient(circle at 50% 18%, #1e6b4f, #0b3d2e 62%, #06281e); overflow-y:auto; justify-content:flex-start; padding:max(16px,env(safe-area-inset-top)) 14px 14px; gap:10px}
   #accueil::before{content:""; position:fixed; inset:0; pointer-events:none; background-image:radial-gradient(2px 2px at 20% 30%,#fff8,transparent),radial-gradient(2px 2px at 70% 12%,#fff8,transparent),radial-gradient(3px 3px at 85% 60%,#fff6,transparent),radial-gradient(2px 2px at 35% 80%,#fff7,transparent),radial-gradient(2px 2px at 55% 45%,#fff5,transparent); }
   #carte{position:relative; display:flex; flex-direction:column; align-items:stretch; gap:10px; width:min(94vw,440px); padding:16px 16px 14px; border-radius:30px; background:rgba(255,255,255,.1); border:2px solid rgba(255,255,255,.18); box-shadow:0 14px 34px rgba(0,0,0,.35); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
@@ -127,6 +131,7 @@
 <button id="cadeauFin" class="gros" hidden>🎁 Ouvrir mon cadeau</button>
 <button id="monSapin" hidden aria-label="Mon sapin">🎄</button>
 <div id="jeuCadre" hidden><iframe allow="accelerometer; gyroscope; autoplay" title="Le jeu du sapin"></iframe><button id="fermerJeu" aria-label="Fermer le jeu">✕</button></div>
+<div id="rideau"><span>✨</span></div>
 <div id="etat" class="cache"></div>
 <div id="credits">Réalité augmentée : moteur 8th Wall © 2026 Niantic Spatial, Inc. Tous droits réservés. Utilisé sous la <a href="../ar/xr/LICENSE.txt" target="_blank">licence XR Engine de Niantic Spatial</a>, fourni sans garantie. three.js : licence MIT.</div>
 <div id="erreur" class="ecran" hidden><div class="boite"><div style="font-size:54px">📷</div><div id="erreurTexte"></div><button onclick="location.reload()">🔄 Réessayer</button></div></div>
@@ -365,12 +370,15 @@ function ouvrirJeu() {
     try { const w = f.contentWindow, v = w.victoire; w.victoire = o => { const p = v(o); Promise.resolve(p).then(() => setTimeout(fermerJeu, 1800)); return p; }; }
     catch (e) { note("jeu : pas de fin automatique"); }
   };
+  rideau(900);
   f.src = "jeux/" + j.id + ".html?v=" + j.v + "&chasse=" + Date.now();
   cadre.hidden = false; $("bandeau").hidden = true;
 }
+// un rideau d'étoiles, le temps de passer de la chasse à un jeu (et retour)
+function rideau(ms = 650) { const r = $("rideau"); r.classList.add("on"); clearTimeout(rideau.t); rideau.t = setTimeout(() => r.classList.remove("on"), ms); }
 function fermerJeu() {
   if (phase !== "jeu") return;
-  const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank";
+  rideau(); const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank";
 
   if (scene) scene.visible = true; derniereImage = performance.now(); setTimeout(() => { enPause = false; }, 4000);
   note("jeu fini, retour à la chasse"); gagnerAccessoire();
@@ -382,7 +390,7 @@ $("fermerJeu").onclick = async () => {
 };
 function quitterJeu() {
   if (phase !== "jeu") return;
-  const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank";
+  rideau(); const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank";
   if (scene) scene.visible = true; derniereImage = performance.now(); setTimeout(() => { enPause = false; }, 4000);
   note("jeu quitté, pas de récompense");
   if (trouves >= NB_SAPINS) { finChasse(); return; }
@@ -481,11 +489,11 @@ function ouvrirMonSapin() {
   phaseAvant = phase; phase = "monsapin"; enPause = true; note("mon sapin ouvert");
   // la caméra reste ouverte derrière (pas de nouvelle autorisation)
   const cadre = $("jeuCadre"), f = cadre.querySelector("iframe"); f.onload = null;
-  f.src = "jeux/mon-sapin.html?v=2&t=" + Date.now(); cadre.hidden = false; $("fermerJeu").hidden = true;
+  rideau(900); f.src = "jeux/mon-sapin.html?v=2&t=" + Date.now(); cadre.hidden = false; $("fermerJeu").hidden = true;
 }
 window.fermerMonSapin = () => {
   if (phase !== "monsapin") return;
-  const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank"; $("fermerJeu").hidden = false;
+  rideau(); const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank"; $("fermerJeu").hidden = false;
 
   derniereImage = performance.now(); setTimeout(() => { enPause = false; }, 4000);
   phase = phaseAvant; note("mon sapin fermé");
