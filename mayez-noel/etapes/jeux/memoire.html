@@ -14,7 +14,7 @@
 <script src="dessins.js"></script>
 <script>
 "use strict";
-versionJeu("v3");
+versionJeu("v4");
 /* Jeu de mémoire : 6 cartes (renne, bonhomme de neige, cadeau), puis 8 cartes (avec le sapin).
    Mayez retourne deux cartes ; la voix dit ce qu'il y a dessus ; une paire brille et reste retournée. */
 const IMAGES = ["renne", "bonhomme", "cadeau", "sapin"];
@@ -66,7 +66,7 @@ function dessinerCarte(k) {
 }
 function boucle(n) {
   const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0d1b4c"); g.addColorStop(1, "#2c4b9b"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  Fond.dessiner(x, "nuit", x => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0d1b4c"); g.addColorStop(1, "#2c4b9b"); x.fillStyle = g; x.fillRect(0, 0, W, H); });
   x.fillStyle = "rgba(255,255,255,.8)"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1.02) f.y = -0.02; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); }
   for (const k of cartes) { k.face += (k.vise - k.face) * Math.min(1, dt * 9); k.eclat = Math.max(0, k.eclat - dt * 1.5); k.apparait += dt * 2.5; }
   cartes.forEach((k, i) => { if (k.apparait > i * 0.12) dessinerCarte(k); });

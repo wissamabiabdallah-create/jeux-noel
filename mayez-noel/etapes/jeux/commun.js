@@ -144,6 +144,21 @@ function demander(texte, sous = "", emoji = "❓") {
     d.querySelector(".oui").onclick = () => fin(true); d.querySelector(".non").onclick = () => fin(false);
   });
 }
+/* les décors qui ne bougent pas sont peints une seule fois sur une toile cachée, puis recopiés à chaque image
+   (refaits seulement si l'écran change de taille) : moins de calcul, l'iPhone chauffe moins */
+const Fond = {
+  toiles: {},
+  dessiner(cible, cle, peindre) {
+    const r = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    let o = this.toiles[cle];
+    if (!o || o.W !== W || o.H !== H) {
+      const cv = document.createElement("canvas"); cv.width = Math.round(W * r); cv.height = Math.round(H * r);
+      const g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); peindre(g);
+      o = this.toiles[cle] = { cv, W, H };
+    }
+    cible.drawImage(o.cv, 0, 0, W, H);
+  }
+};
 const $ = id => document.getElementById(id);
 function versionJeu(v) { const d = document.createElement("div"); d.textContent = v; d.style.cssText = "position:fixed;z-index:50;right:6px;top:max(4px,env(safe-area-inset-top));font:10px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none"; document.body.appendChild(d); }
 const hasard = (a, b) => a + Math.random() * (b - a);

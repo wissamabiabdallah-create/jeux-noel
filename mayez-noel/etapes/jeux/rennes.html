@@ -23,7 +23,7 @@
 <script src="dessins.js"></script>
 <script>
 "use strict";
-versionJeu("v2");
+versionJeu("v3");
 /* Donne à manger aux rennes : la voix dit en anglais combien de cannes à sucre donner.
    Mayez glisse les cannes dans la mangeoire en comptant lui-même (le jeu ne compte pas pour lui), puis touche la cloche. */
 const MOTS = ["", "one", "two", "three", "four", "five"];
@@ -49,6 +49,7 @@ function majCompteur() { $("compteur").innerHTML = TOURS.map((_, i) => '<span cl
 majCompteur();
 
 function decor(t, dt) {
+  Fond.dessiner(x, "etable", x => {
   let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0e1a4a"); g.addColorStop(0.55, "#3a55a8"); g.addColorStop(0.55, "#eef3ff"); g.addColorStop(1, "#cbd8f5");
   x.fillStyle = g; x.fillRect(0, 0, W, H);
   // étable en bois au fond
@@ -59,6 +60,7 @@ function decor(t, dt) {
   // lanterne
   const lx = ex - ew * 0.38, ly = ey - eh * 0.75, h = x.createRadialGradient(lx, ly, 0, lx, ly, 60); h.addColorStop(0, "rgba(255,220,120,.7)"); h.addColorStop(1, "rgba(255,220,120,0)");
   x.fillStyle = h; x.beginPath(); x.arc(lx, ly, 60, 0, 7); x.fill(); x.fillStyle = "#ffd54a"; x.fillRect(lx - 7, ly - 10, 14, 20);
+  });
   x.fillStyle = "rgba(255,255,255,.85)"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1.02) f.y = -0.02; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); }
 }
 function renneEntier(px, py, s, t) {

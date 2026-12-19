@@ -23,7 +23,7 @@
 <script src="decos.js"></script>
 <script>
 "use strict";
-versionJeu("v2");
+versionJeu("v3");
 /* Le défi du Père Noël : aider le Père Noël à se préparer, en trois petits défis.
    1. Coincé dans la cheminée : on ne voit que ses bottes ; Mayez tape vite pour le tirer, il sort plein de suie et éternue.
    2. Chatouille le Père Noël : il dort sur son traîneau ; Mayez le chatouille, il rit de plus en plus fort, son bonnet s'envole, il se réveille.
@@ -92,8 +92,8 @@ function bonnetSeul(px, py, s, rot) { x.save(); x.translate(px, py); x.rotate(ro
 /* ---------- les décors ---------- */
 const flocons = Array.from({ length: 50 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2, v: 0.03 + Math.random() * 0.05 }));
 function ciel(dt, bas = "#3a5aa8") {
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0b1d4a"); g.addColorStop(1, bas); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = "#fffde7"; x.beginPath(); x.arc(W * 0.82, H * 0.14, Math.min(W, H) * 0.06, 0, 7); x.fill();
+  Fond.dessiner(x, "ciel" + bas, x => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0b1d4a"); g.addColorStop(1, bas); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#fffde7"; x.beginPath(); x.arc(W * 0.82, H * 0.14, Math.min(W, H) * 0.06, 0, 7); x.fill(); });
   x.fillStyle = "#fff"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1) f.y = 0; x.globalAlpha = 0.8; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); } x.globalAlpha = 1;
 }
 
