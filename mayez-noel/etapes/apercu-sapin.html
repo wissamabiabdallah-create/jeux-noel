@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mayez à Noël · le beau sapin</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#2a2320;touch-action:none} canvas{display:block}
+#info{position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;color:#fff;font:15px system-ui,sans-serif;opacity:.8}</style>
+</head>
+<body>
+<div id="info">Glisse ton doigt pour faire tourner le sapin</div>
+<script src="../ar/three.min.js"></script>
+<script src="sapin3d.js"></script>
+<script>
+"use strict";
+// Aperçu du beau sapin sans caméra : on le voit dans une pièce, on peut le faire tourner avec le doigt.
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 50);
+const reflet = BeauSapin.environnement(THREE, renderer);
+scene.background = new THREE.Color(0x9a8f86);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.8));
+const soleil = new THREE.DirectionalLight(0xffffff, 0.6); soleil.position.set(2, 4, 3); scene.add(soleil);
+const sol = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({ color: 0xb9b2aa, roughness: 0.9 })); sol.rotation.x = -Math.PI / 2; scene.add(sol);
+const sapin = BeauSapin.fabriquer(THREE, { reflet }); sapin.scale.setScalar(1.6); scene.add(sapin);
+const vue = new URLSearchParams(location.search);
+let angle = 0, haut = +(vue.get("haut") || 0.95), dist = +(vue.get("dist") || 3.1);
+function placer() { camera.position.set(Math.sin(angle) * dist, haut, Math.cos(angle) * dist); camera.lookAt(0, 0.8, 0); }
+let tire = null; addEventListener("pointerdown", e => tire = e.clientX); addEventListener("pointerup", () => tire = null);
+addEventListener("pointermove", e => { if (tire === null) return; angle -= (e.clientX - tire) * 0.008; tire = e.clientX; });
+addEventListener("resize", () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+let avant = performance.now();
+renderer.setAnimationLoop(n => { const dt = Math.min(0.05, (n - avant) / 1000); avant = n; if (tire === null) angle += dt * 0.15; placer(); sapin.userData.animer(dt); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#1d2f6e">
+<title>Mayez à Noël · donne à manger aux rennes</title>
+<link rel="stylesheet" href="commun.css">
+<style>
+  #scene{position:fixed; inset:0; width:100%; height:100%; display:block}
+  #cloche{position:fixed; z-index:6; right:16px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 18px); width:82px; height:82px; border:none; border-radius:50%; font-size:44px; background:radial-gradient(circle at 40% 35%, #ffe082, #ffb300); box-shadow:0 6px 0 #b07a00, 0 10px 24px rgba(0,0,0,.35)}
+  #cloche:active{transform:translateY(4px); box-shadow:0 2px 0 #b07a00}
+  #nombre{position:fixed; z-index:6; left:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 22px); padding:8px 16px; border-radius:18px; background:rgba(255,255,255,.9); color:#1d2f6e; font:bold 26px system-ui,sans-serif}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="compteur" id="compteur"></div>
+<div id="nombre" hidden></div>
+<button id="cloche" hidden aria-label="Donner à manger">🔔</button>
+<script src="commun.js"></script>
+<script src="dessins.js"></script>
+<script>
+"use strict";
+versionJeu("v2");
+/* Donne à manger aux rennes : la voix dit en anglais combien de cannes à sucre donner.
+   Mayez glisse les cannes dans la mangeoire en comptant lui-même (le jeu ne compte pas pour lui), puis touche la cloche. */
+const MOTS = ["", "one", "two", "three", "four", "five"];
+Son.charger(["renne_intro", "renne_cloche", "renne_miam", "renne_compte", "renne_fin", "en_n1", "en_n2", "en_n3", "en_n4", "en_n5", "en_donne1", "en_donne2", "en_donne3", "en_donne4", "en_donne5"]);
+const c = $("scene"), x = c.getContext("2d");
+let W = 0, H = 0, R = 1;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); placer(); }
+
+const TOURS = (() => { const l = [1, 2, 3, 4, 5]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l.slice(0, 4); })();
+let tour = 0, cannes = [], dansMangeoire = 0, tenu = null, joue = false, bloque = false, temps = 0, avant = performance.now(), mange = 0, coeurs = [];
+const flocons = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2, v: 0.02 + Math.random() * 0.04 }));
+const mangeoire = () => ({ x: W * 0.5, y: H * 0.6, w: Math.min(W * 0.62, 300), h: Math.min(W * 0.62, 300) * 0.28 });
+function placer() {
+  const libres = cannes.filter(k => !k.dedans && k !== tenu);
+  libres.forEach((k, i) => { k.hx = W * 0.1 + i * (W * 0.62 / Math.max(1, libres.length - 1)); k.hy = H - Math.max(150, H * 0.24); if (!k.anim) { k.x = k.hx; k.y = k.hy; } });
+}
+function nouveauTour() {
+  cannes = Array.from({ length: 7 }, (_, i) => ({ i, dedans: false, rot: -0.25 + Math.random() * 0.5 }));
+  dansMangeoire = 0; placer(); majNombre();
+}
+function majNombre() { $("nombre").hidden = true; }   // plus de nombre à l'écran : il compte lui-même
+function majCompteur() { $("compteur").innerHTML = TOURS.map((_, i) => '<span class="' + (i < tour ? "plein" : "") + '">🦌</span>').join(""); }
+majCompteur();
+
+function decor(t, dt) {
+  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0e1a4a"); g.addColorStop(0.55, "#3a55a8"); g.addColorStop(0.55, "#eef3ff"); g.addColorStop(1, "#cbd8f5");
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  // étable en bois au fond
+  const ex = W * 0.5, ey = H * 0.55, ew = W * 0.95, eh = H * 0.33;
+  x.fillStyle = "#6d4c41"; x.fillRect(ex - ew / 2, ey - eh, ew, eh);
+  x.strokeStyle = "rgba(0,0,0,.18)"; x.lineWidth = 2; for (let i = 1; i < 10; i++) { x.beginPath(); x.moveTo(ex - ew / 2 + i * ew / 10, ey - eh); x.lineTo(ex - ew / 2 + i * ew / 10, ey); x.stroke(); }
+  x.fillStyle = "#f5f7ff"; x.beginPath(); x.moveTo(ex - ew * 0.56, ey - eh); x.lineTo(ex, ey - eh - H * 0.1); x.lineTo(ex + ew * 0.56, ey - eh); x.quadraticCurveTo(ex, ey - eh + 10, ex - ew * 0.56, ey - eh); x.fill();
+  // lanterne
+  const lx = ex - ew * 0.38, ly = ey - eh * 0.75, h = x.createRadialGradient(lx, ly, 0, lx, ly, 60); h.addColorStop(0, "rgba(255,220,120,.7)"); h.addColorStop(1, "rgba(255,220,120,0)");
+  x.fillStyle = h; x.beginPath(); x.arc(lx, ly, 60, 0, 7); x.fill(); x.fillStyle = "#ffd54a"; x.fillRect(lx - 7, ly - 10, 14, 20);
+  x.fillStyle = "rgba(255,255,255,.85)"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1.02) f.y = -0.02; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); }
+}
+function renneEntier(px, py, s, t) {
+  const mache = mange > 0 ? Math.abs(Math.sin(t * 14)) : 0;
+  // corps
+  const f = (cx, cy, rx, ry) => { const g = x.createRadialGradient(cx - rx * 0.3, cy - ry * 0.3, 1, cx, cy, Math.max(rx, ry)); g.addColorStop(0, "#a1887f"); g.addColorStop(1, "#6d4c41"); x.fillStyle = g; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.fill(); };
+  f(px, py + s * 0.42, s * 0.34, s * 0.3);
+  x.fillStyle = "#efebe9"; x.beginPath(); x.ellipse(px, py + s * 0.46, s * 0.18, s * 0.2, 0, 0, 7); x.fill();
+  // écharpe rouge avec grelot
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.ellipse(px, py + s * 0.2, s * 0.22, s * 0.06, 0, 0, 7); x.fill();
+  x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(px, py + s * 0.27, s * 0.04, 0, 7); x.fill();
+  // tête (avec la bouche qui mâche)
+  x.save(); x.translate(px, py - s * 0.05 + Math.sin(t * 2) * s * 0.01); Dessins.renne(x, s, t);
+  if (mange > 0) { x.fillStyle = "#4e342e"; x.beginPath(); x.ellipse(0, s * 0.19, s * 0.05, s * 0.015 + mache * s * 0.03, 0, 0, 7); x.fill(); }
+  x.restore();
+}
+function dessinerMangeoire() {
+  const m = mangeoire();
+  x.fillStyle = "rgba(0,0,0,.18)"; x.beginPath(); x.ellipse(m.x, m.y + m.h * 0.6, m.w * 0.55, m.h * 0.25, 0, 0, 7); x.fill();
+  x.fillStyle = "#8d6e63"; x.beginPath(); x.moveTo(m.x - m.w / 2, m.y - m.h / 2); x.lineTo(m.x + m.w / 2, m.y - m.h / 2); x.lineTo(m.x + m.w * 0.42, m.y + m.h / 2); x.lineTo(m.x - m.w * 0.42, m.y + m.h / 2); x.fill();
+  x.strokeStyle = "#5d4037"; x.lineWidth = 3; x.stroke(); for (let i = 1; i < 3; i++) { x.beginPath(); x.moveTo(m.x - m.w / 2 + i * 0.02 * m.w, m.y - m.h / 2 + i * m.h / 3); x.lineTo(m.x + m.w / 2 - i * 0.02 * m.w, m.y - m.h / 2 + i * m.h / 3); x.stroke(); }
+  x.fillStyle = "#f5e6a8"; x.beginPath(); x.ellipse(m.x, m.y - m.h / 2, m.w * 0.48, m.h * 0.18, 0, 0, 7); x.fill();   // de la paille
+}
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  decor(temps, dt);
+  const s = Math.min(W * 0.62, H * 0.36);
+  renneEntier(W * 0.5, H * 0.3, s, temps);
+  dessinerMangeoire();
+  const m = mangeoire();
+  // les cannes dans la mangeoire, puis celles du tas, puis celle qu'on tient
+  const taille = Math.min(W * 0.16, 74);
+  cannes.filter(k => k.dedans && !k.mangee).forEach((k, i) => { if (k.anim) return; k.x = m.x - m.w * 0.3 + (i % 5) * m.w * 0.15; k.y = m.y - m.h * 0.75; x.save(); x.translate(k.x, k.y); Dessins.canne(x, taille * 0.8, -0.35 + i * 0.12); x.restore(); });
+  for (const k of cannes) if (k.anim) { k.anim.t += dt / 0.5; const a = Math.min(1, k.anim.t); k.x = k.anim.x0 + (k.anim.x1 - k.anim.x0) * a; k.y = k.anim.y0 + (k.anim.y1 - k.anim.y0) * a - Math.sin(a * Math.PI) * 60; x.save(); x.translate(k.x, k.y); x.globalAlpha = k.anim.fond ? 1 - a : 1; Dessins.canne(x, taille * (k.anim.fond ? 0.8 - a * 0.6 : 0.8), k.rot + a * 3); x.restore(); x.globalAlpha = 1; if (a >= 1) { if (k.anim.fond) k.mangee = true; k.anim = null; } }
+  for (const k of cannes) if (!k.dedans && !k.anim && k !== tenu && !k.mangee) { x.save(); x.translate(k.x, k.y); Dessins.canne(x, taille, k.rot); x.restore(); }
+  if (tenu) { x.save(); x.translate(tenu.x, tenu.y); Dessins.canne(x, taille * 1.15, 0); x.restore(); }
+  // cœurs quand le renne mange
+  if (mange > 0) { mange -= dt; if (Math.random() < 0.25) coeurs.push({ x: W * 0.5 + (Math.random() - .5) * s * 0.4, y: H * 0.3, v: 40 + Math.random() * 40, age: 0 }); }
+  for (let i = coeurs.length - 1; i >= 0; i--) { const h = coeurs[i]; h.age += dt; h.y -= h.v * dt; if (h.age > 1.4) { coeurs.splice(i, 1); continue; } x.globalAlpha = 1 - h.age / 1.4; x.fillStyle = "#ff4d6d"; const r = 9; x.beginPath(); x.moveTo(h.x, h.y + r); x.bezierCurveTo(h.x - r * 1.6, h.y - r * 0.2, h.x - r * 0.6, h.y - r * 1.4, h.x, h.y - r * 0.4); x.bezierCurveTo(h.x + r * 0.6, h.y - r * 1.4, h.x + r * 1.6, h.y - r * 0.2, h.x, h.y + r); x.fill(); x.globalAlpha = 1; }
+  requestAnimationFrame(boucle);
+}
+c.addEventListener("pointerdown", e => {
+  if (!joue || bloque) return;
+  let mieux = null, d0 = 1e9;
+  for (const k of cannes) if (!k.dedans && !k.anim && !k.mangee) { const d = Math.hypot(k.x - e.clientX, k.y - e.clientY); if (d < d0) { d0 = d; mieux = k; } }
+  if (mieux && d0 < 60) { tenu = mieux; Son.note(660, 0.05, 0, "triangle", 0.05); }
+});
+c.addEventListener("pointermove", e => { if (tenu) { tenu.x = e.clientX; tenu.y = e.clientY - 20; } });
+addEventListener("pointerup", async () => {
+  if (!tenu) return; const k = tenu; tenu = null; const m = mangeoire();
+  if (Math.abs(k.x - m.x) < m.w * 0.6 && Math.abs(k.y - m.y) < m.h * 2.2 && dansMangeoire < 7) {
+    k.dedans = true; dansMangeoire++; Son.note(880, 0.12, 0, "triangle", 0.06);   // un petit « plop » : c'est lui qui compte, le jeu ne compte pas pour lui
+  }
+  placer();
+});
+$("cloche").onclick = async () => {
+  if (!joue || bloque) return; bloque = true;
+  [1568, 1976, 2349].forEach((f, i) => Son.note(f, 0.6, i * 0.05, "sine", 0.06));
+  const N = TOURS[tour];
+  if (dansMangeoire === N) {
+    // le renne mange : les cannes volent vers sa bouche
+    const s = Math.min(W * 0.62, H * 0.36);
+    cannes.filter(k => k.dedans).forEach(k => { k.anim = { x0: k.x, y0: k.y, x1: W * 0.5, y1: H * 0.3 + s * 0.12, t: 0, fond: true }; });
+    mange = 2.5; Fete.eclat(W * 0.5, H * 0.32, 30);
+    await Son.dire("renne_miam");
+    tour++; majCompteur();
+    if (tour >= TOURS.length) { joue = false; $("cloche").hidden = true; $("nombre").hidden = true; Son.arreterMusique(); await pause(600); await victoire({ phrase: "renne_fin", emoji: "🦌" }); return; }
+    await pause(700); nouveauTour(); await Son.dire("en_donne" + TOURS[tour]);
+  } else {
+    Son.rate(); await Son.dire("renne_compte");
+    cannes.forEach(k => { k.dedans = false; }); dansMangeoire = 0; majNombre(); placer();
+    await Son.dire("en_donne" + N);
+  }
+  bloque = false;
+};
+taille(); addEventListener("resize", taille);
+nouveauTour(); requestAnimationFrame(boucle);
+accueil({
+  titre: "Donne à manger aux rennes", emoji: "🦌",
+  texte: "Écoute le nombre en anglais, glisse les cannes à sucre dans la mangeoire, puis touche la cloche.",
+  demarrer: async () => {
+    Son.musique(); bloque = true; await Son.dire("renne_intro");
+    joue = true; $("cloche").hidden = false; majNombre();
+    await Son.dire("en_donne" + TOURS[0]); await Son.dire("renne_cloche"); bloque = false;
+  }
+});
+</script>
+</body>
+</html>

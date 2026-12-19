@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#3b2a5a">
+<title>Mayez à Noël · la danse du nounours</title>
+<link rel="stylesheet" href="commun.css">
+<style>
+  #video{position:fixed; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); background:#2a1f45}
+  #scene{position:fixed; inset:0; width:100%; height:100%; display:block; z-index:2; pointer-events:none}
+  #etat{position:fixed; z-index:9; left:6px; right:6px; bottom:max(4px,env(safe-area-inset-bottom)); font:10px/1.3 ui-monospace,Menlo,monospace; color:#fff; text-shadow:0 0 3px #000; text-align:center; pointer-events:none}
+  #consigne{position:fixed; z-index:6; left:50%; bottom:calc(max(12px,env(safe-area-inset-bottom)) + 22px); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(40,20,70,.6); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); font-size:21px; line-height:1.3; text-align:center}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="scene"></canvas>
+<div class="compteur" id="compteur"></div>
+<div id="consigne" hidden></div>
+<div id="etat"></div>
+<script src="commun.js"></script>
+<script>
+"use strict";
+versionJeu("v2");
+/* La danse du nounours : le téléphone est posé debout, Mayez recule et imite le nounours.
+   La caméra de devant est analysée DANS le téléphone (MediaPipe, fichiers sur ton site) : aucune image n'est gardée ni envoyée. */
+const MP = new URL("../../ia/", location.href).href, MODELE = MP + "pose_landmarker_lite.task";
+const ETAPES = [
+  { nom: "bras", voix: "danse_bras", texte: "🙌 Lève les bras en l'air !", tenir: 1.0 },
+  { nom: "etoile", voix: "danse_etoile", texte: "⭐ Fais une étoile !", tenir: 1.2 },
+  { nom: "danse", voix: "danse_tourne", texte: "💃 Danse ! Bouge les bras !", danse: 6 }
+];
+Son.charger(["musique_danse", "danse_intro", "danse_bras", "danse_etoile", "danse_tourne", "danse_bien", "danse_voir", "danse_fin"]);
+const c = $("scene"), x = c.getContext("2d"), v = $("video");
+let W = 0, H = 0, R = 1;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); }
+taille(); addEventListener("resize", taille);
+
+/* ---------- caméra de devant ---------- */
+let flux = null, pauses = 0;
+async function ouvrirCamera() {
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    v.srcObject = flux; await v.play().catch(() => {});
+    v.addEventListener("pause", () => { pauses++; if (flux && flux.getVideoTracks()[0].readyState === "live") v.play().catch(() => {}); });
+    setInterval(() => { if (flux && v.paused && flux.getVideoTracks()[0].readyState === "live") v.play().catch(() => {}); }, 700);
+    return true;
+  } catch (e) { return false; }
+}
+/* ---------- détection du corps, dans le téléphone ---------- */
+const Corps = {
+  detecteur: null, pose: null, dernierT: -1,
+  async charger() {
+    try {
+      const vision = await import(MP + "vision_bundle.mjs");
+      const fichiers = await vision.FilesetResolver.forVisionTasks(MP + "wasm");
+      const creer = delegate => vision.PoseLandmarker.createFromOptions(fichiers, { baseOptions: { modelAssetPath: MODELE, delegate }, runningMode: "VIDEO", numPoses: 1 });
+      try { this.detecteur = await creer("GPU"); } catch (e) { this.detecteur = await creer("CPU"); }
+      return true;
+    } catch (e) { console.warn(e); return false; }
+  },
+  analyser() {
+    if (!this.detecteur || !v.videoWidth || v.currentTime === this.dernierT) return this.pose;
+    this.dernierT = v.currentTime;
+    try { const r = this.detecteur.detectForVideo(v, performance.now()); this.pose = r.landmarks && r.landmarks[0] ? r.landmarks[0] : null; } catch (e) {}
+    return this.pose;
+  }
+};
+function mesures(p) {
+  const P = i => p[i], vis = i => (p[i].visibility ?? 1) > 0.5;
+  const ep = (P(11).y + P(12).y) / 2, ha = (P(23).y + P(24).y) / 2, tronc = Math.max(0.05, ha - ep), largEp = Math.abs(P(11).x - P(12).x) || 0.05;
+  return {
+    tronc, entier: [0, 11, 12, 23, 24].every(vis),
+    bras: P(15).y < P(0).y && P(16).y < P(0).y,
+    etoile: Math.abs(P(15).x - P(16).x) > largEp * 2.4 && P(15).y < ep + tronc * 0.25 && P(16).y < ep + tronc * 0.25
+  };
+}
+
+/* ---------- le nounours, dessiné en formes ---------- */
+function nounours(px, py, s, t, pose, joie) {
+  x.save(); x.translate(px, py);
+  const danse = pose === "danse", balance = danse ? Math.sin(t * 6) * 0.12 : Math.sin(t * 2) * 0.03;
+  x.rotate(balance); x.translate(0, danse ? -Math.abs(Math.sin(t * 6)) * s * 0.06 : 0);
+  const fourrure = (rx, ry, ex, ey, c1 = "#b07a4f", c2 = "#7a4f2e") => { const g = x.createRadialGradient(rx - ex * 0.3, ry - ey * 0.3, 1, rx, ry, Math.max(ex, ey)); g.addColorStop(0, c1); g.addColorStop(1, c2); x.fillStyle = g; x.beginPath(); x.ellipse(rx, ry, ex, ey, 0, 0, 7); x.fill(); };
+  // jambes (écartées pour l'étoile)
+  const ecart = pose === "etoile" ? 0.3 : 0.17;
+  x.save(); x.translate(-s * ecart, s * 0.42); x.rotate(pose === "etoile" ? 0.35 : 0); fourrure(0, 0, s * 0.13, s * 0.18); fourrure(0, s * 0.12, s * 0.09, s * 0.06, "#f1d3b3", "#d9b28d"); x.restore();
+  x.save(); x.translate(s * ecart, s * 0.42); x.rotate(pose === "etoile" ? -0.35 : 0); fourrure(0, 0, s * 0.13, s * 0.18); fourrure(0, s * 0.12, s * 0.09, s * 0.06, "#f1d3b3", "#d9b28d"); x.restore();
+  // bras selon la pose
+  const angle = side => {
+    if (pose === "bras") return side * 0.25 + Math.PI;          // en l'air
+    if (pose === "etoile") return side * 0.9 + Math.PI;         // en diagonale vers le haut
+    if (danse) return Math.PI + side * (0.6 + Math.sin(t * 6 + (side > 0 ? 0 : Math.PI)) * 0.9);
+    return side * 0.35;                                          // au repos, le long du corps
+  };
+  for (const side of [-1, 1]) { x.save(); x.translate(side * s * 0.27, -s * 0.05); x.rotate(angle(side)); fourrure(0, s * 0.2, s * 0.1, s * 0.22); fourrure(0, s * 0.36, s * 0.07, s * 0.06, "#f1d3b3", "#d9b28d"); x.restore(); }
+  // ventre et corps
+  fourrure(0, s * 0.12, s * 0.33, s * 0.38); fourrure(0, s * 0.18, s * 0.2, s * 0.24, "#f1d3b3", "#d9b28d");
+  // nœud papillon rouge
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.moveTo(0, -s * 0.2); x.lineTo(-s * 0.12, -s * 0.27); x.lineTo(-s * 0.12, -s * 0.13); x.closePath(); x.moveTo(0, -s * 0.2); x.lineTo(s * 0.12, -s * 0.27); x.lineTo(s * 0.12, -s * 0.13); x.closePath(); x.fill();
+  x.fillStyle = "#b71c1c"; x.beginPath(); x.arc(0, -s * 0.2, s * 0.035, 0, 7); x.fill();
+  // tête et oreilles
+  fourrure(-s * 0.22, -s * 0.62, s * 0.1, s * 0.1); fourrure(s * 0.22, -s * 0.62, s * 0.1, s * 0.1);
+  fourrure(-s * 0.22, -s * 0.62, s * 0.05, s * 0.05, "#f1d3b3", "#d9b28d"); fourrure(s * 0.22, -s * 0.62, s * 0.05, s * 0.05, "#f1d3b3", "#d9b28d");
+  fourrure(0, -s * 0.44, s * 0.27, s * 0.24);
+  fourrure(0, -s * 0.37, s * 0.12, s * 0.09, "#f1d3b3", "#d9b28d");
+  x.fillStyle = "#3e2723"; x.beginPath(); x.ellipse(0, -s * 0.41, s * 0.045, s * 0.032, 0, 0, 7); x.fill();
+  x.strokeStyle = "#3e2723"; x.lineWidth = s * 0.018; x.lineCap = "round"; x.beginPath(); x.arc(0, -s * 0.36, s * (joie ? 0.07 : 0.05), 0.3, Math.PI - 0.3); x.stroke();
+  const cligne = (t % 3) < 0.12;
+  if (joie || cligne) { [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.1, -s * 0.5, s * 0.035, Math.PI + 0.3, -0.3); x.stroke(); }); }
+  else { x.fillStyle = "#3e2723"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.1, -s * 0.5, s * 0.03, 0, 7); x.fill(); }); x.fillStyle = "#fff"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.1 + s * 0.01, -s * 0.51, s * 0.01, 0, 7); x.fill(); }); }
+  x.fillStyle = "rgba(255,120,120,.35)"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.17, -s * 0.38, s * 0.04, 0, 7); x.fill(); });
+  // bonnet de Noël
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.moveTo(-s * 0.2, -s * 0.6); x.quadraticCurveTo(0, -s * 0.95, s * 0.3, -s * 0.85); x.quadraticCurveTo(s * 0.18, -s * 0.72, s * 0.2, -s * 0.6); x.fill();
+  x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(0, -s * 0.6, s * 0.23, s * 0.055, 0, 0, 7); x.fill(); x.beginPath(); x.arc(s * 0.31, -s * 0.85, s * 0.05, 0, 7); x.fill();
+  x.restore();
+}
+function squelette(p) {
+  // la vidéo est en « cover » et retournée comme un miroir : on place le squelette pareil
+  const vw = v.videoWidth || 4, vh = v.videoHeight || 3, k = Math.max(W / vw, H / vh), ox = (W - vw * k) / 2, oy = (H - vh * k) / 2;
+  const X = l => ox + (1 - l.x) * vw * k, Y = l => oy + l.y * vh * k;
+  const os = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+  x.lineCap = "round"; x.lineWidth = Math.max(8, W * 0.022); x.strokeStyle = E.ok ? "rgba(105,240,174,.9)" : "rgba(255,213,74,.9)";
+  for (const [a, b] of os) { if ((p[a].visibility ?? 1) < 0.4 || (p[b].visibility ?? 1) < 0.4) continue; x.beginPath(); x.moveTo(X(p[a]), Y(p[a])); x.lineTo(X(p[b]), Y(p[b])); x.stroke(); }
+  x.fillStyle = x.strokeStyle; x.beginPath(); x.arc(X(p[0]), Y(p[0]), W * 0.045, 0, 7); x.fill();
+}
+
+/* la musique de la danse : « Jingle Bells » (Pierpont, 1857, domaine public), arrangement dansant fait pour ce jeu.
+   Elle tourne en boucle, assez fort, et baisse toute seule quand la voix parle. */
+const FINALE = new URLSearchParams(location.search).has("finale");
+let sourceDanse = null;
+async function musiqueDanse() {
+  const b = await Son.tampon("musique_danse"); if (!b || !Son.ctx) { Son.musique(); return; }
+  Son.volMusique = 0.6; Son.musiqueOn = true;
+  const s = Son.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.connect(Son.musiqueGain); s.start();
+  Son.musiqueGain.gain.setTargetAtTime(Son.volMusique, Son.ctx.currentTime, 0.3); sourceDanse = s;
+}
+function arreterMusiqueDanse() { Son.arreterMusique(); const s = sourceDanse; sourceDanse = null; if (s) setTimeout(() => { try { s.stop(); } catch (e) {} }, 1200); }
+
+/* ---------- le déroulé ---------- */
+let etape = -1, joue = false, temps = 0, avant = performance.now(), dernierRecul = 0, modele = "–";
+const E = { ok: false, tenu: 0, danse: 0, prec: null, fini: false, debut: 0, dit: false };
+function majCompteur() { $("compteur").innerHTML = ETAPES.map((e, i) => '<span class="' + (i < etape || (i === etape && E.fini) ? "plein" : "") + '">⭐</span>').join(""); }
+majCompteur();
+async function suivante() {
+  etape++; majCompteur();
+  if (etape >= ETAPES.length) {
+    joue = false; $("consigne").hidden = true; arreterMusiqueDanse();
+    await victoire({ phrase: "danse_fin", emoji: "🧸" });
+    // à la fin de la grande danse, on revient tout seul à la page d'accueil du jeu
+    if (FINALE) { await pause(2500); location.href = "../mayez.html"; }
+    return;
+  }
+  Object.assign(E, { ok: false, tenu: 0, danse: 0, prec: null, fini: false, dit: false, debut: temps });
+  $("consigne").textContent = ETAPES[etape].texte; $("consigne").hidden = false;
+  await Son.dire(ETAPES[etape].voix);
+}
+async function reussi() {
+  if (E.fini) return; E.fini = true; majCompteur();
+  Fete.eclat(W / 2, H * 0.4, 40); Son.clochette(etape * 3);
+  await Son.dire("danse_bien"); await pause(500); suivante();
+}
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  x.clearRect(0, 0, W, H);
+  if (!flux) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2a1f45"); g.addColorStop(1, "#5a3f8a"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  const et = ETAPES[etape];
+  const p = joue ? Corps.analyser() : null;
+  if (p) squelette(p);
+  // le nounours, en haut à droite, avec un halo qui se remplit
+  const s = Math.min(W * 0.28, 140), nx = W - s * 0.82 - 8, ny = H * 0.17 + s * 0.45;
+  const remp = et ? (et.danse ? E.danse / et.danse : E.tenu / et.tenir) : 0;
+  if (etape < ETAPES.length) {
+  x.fillStyle = "rgba(40,20,70,.45)"; x.beginPath(); x.arc(nx, ny - s * 0.1, s * 0.78, 0, 7); x.fill();
+  x.lineWidth = 8; x.strokeStyle = "rgba(255,255,255,.25)"; x.beginPath(); x.arc(nx, ny - s * 0.1, s * 0.78, 0, 7); x.stroke();
+  x.strokeStyle = "#69f0ae"; x.beginPath(); x.arc(nx, ny - s * 0.1, s * 0.78, -Math.PI / 2, -Math.PI / 2 + Math.min(1, remp) * Math.PI * 2); x.stroke();
+  nounours(nx, ny, s, temps, et ? et.nom : "repos", E.fini);
+  }
+  // juger le mouvement
+  if (joue && et && !E.fini) {
+    if (p) {
+      const m = mesures(p);
+      if (!m.entier && temps - dernierRecul > 8) { dernierRecul = temps; Son.dire("danse_voir"); }
+      if (et.danse) {
+        if (E.prec) { let mv = 0; for (const i of [13, 14, 15, 16]) mv += Math.hypot(p[i].x - E.prec[i].x, p[i].y - E.prec[i].y); if (mv / m.tronc > 0.12) E.danse += dt; }
+        E.prec = p.map(l => ({ x: l.x, y: l.y }));
+        if (E.danse >= et.danse) reussi();
+      } else {
+        E.ok = m[et.nom];
+        E.tenu = E.ok ? E.tenu + dt : Math.max(0, E.tenu - dt * 2);
+        if (E.tenu >= et.tenir) reussi();
+      }
+    } else if (temps - dernierRecul > 8) { dernierRecul = temps; Son.dire("danse_voir"); }
+    // s'il n'y arrive pas, on le félicite quand même après 30 secondes
+    if (temps - E.debut > 30) reussi();
+  }
+  if (n - (window.__e || 0) > 500) { window.__e = n; $("etat").textContent = "caméra " + (flux ? (v.paused ? "en pause" : "ok") : "non") + " · pauses " + pauses + " · modèle " + modele + " · corps " + (p ? "vu" : "pas vu") + (et ? " · " + et.nom + " " + Math.round(Math.min(1, remp) * 100) + " %" : ""); }
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+accueil({
+  titre: "La danse du nounours", emoji: "🧸",
+  texte: "Pose le téléphone debout, recule de deux grands pas, et fais comme le nounours !",
+  demarrer: async () => {
+    modele = "chargement";
+    const [okCam, okMod] = await Promise.all([ouvrirCamera(), Corps.charger()]);
+    modele = okMod ? "prêt" : "pas chargé";
+    musiqueDanse(); joue = true;
+    await Son.dire("danse_intro");
+    suivante();
+  }
+});
+</script>
+</body>
+</html>

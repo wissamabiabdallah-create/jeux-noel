@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mayez à Noël · étape 2 : le sapin se pose tout seul</title>
+<!--
+  Réalité augmentée : moteur 8th Wall, © 2026 Niantic Spatial, Inc. Tous droits réservés.
+  Utilisé sous la licence « XR Engine License Agreement » de Niantic Spatial (texte complet : ../ar/xr/LICENSE.txt),
+  fourni « tel quel », sans aucune garantie (voir la section sur l'exclusion de garanties de cette licence).
+  three.js © 2010-2023 three.js authors, licence MIT.
+  Voix : Piper, voix française « siwis ».
+-->
+<style>
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+  html,body{margin:0; height:100%; overflow:hidden; background:#000; color:#fff; font-family:system-ui,-apple-system,sans-serif; touch-action:none}
+  #camerafeed{position:fixed; left:0; top:0; display:block}
+  .ecran{position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:28px; text-align:center}
+  #autorisation{background:radial-gradient(circle at 50% 30%, #1e6b4f, #0b3d2e 70%); z-index:8}
+  #autorisation h1{margin:0; font-size:34px}
+  #autorisation p{margin:0; font-size:19px; line-height:1.45; max-width:420px}
+  .gros{padding:20px 34px; border:none; border-radius:26px; background:#e53935; color:#fff; font-size:25px; font-weight:bold; box-shadow:0 6px 0 #9e1f1c}
+  .gros:active{transform:translateY(4px); box-shadow:0 2px 0 #9e1f1c}
+  #accueil{z-index:4; pointer-events:none}
+  #carte{pointer-events:auto; display:flex; flex-direction:column; align-items:center; gap:18px; padding:26px 30px; border-radius:30px; background:rgba(11,61,46,.82); box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  #carte h2{margin:0; font-size:38px}
+  #commencer{background:#2e7d32; box-shadow:0 6px 0 #1b4d1f}
+  #bandeau{position:fixed; z-index:3; left:50%; top:max(14px,env(safe-area-inset-top)); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.65); font-size:21px; line-height:1.3; text-align:center; transition:opacity .4s}
+  #recommencer{position:fixed; z-index:3; right:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(0,0,0,.5); font-size:28px}
+  #etat{position:fixed; z-index:3; left:8px; right:80px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 30px); font:12px/1.35 ui-monospace,Menlo,monospace; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:pre-wrap}
+  #credits{position:fixed; z-index:3; left:8px; right:8px; bottom:max(2px,env(safe-area-inset-bottom)); font:9px/1.25 system-ui,sans-serif; color:rgba(255,255,255,.75); text-shadow:0 0 3px #000; text-align:center}
+  #credits a{color:inherit}
+  #erreur{background:rgba(4,26,18,.95); z-index:20}
+  #erreur .boite{background:#fffdf6; color:#222; border-radius:24px; padding:22px; max-width:440px; font:18px/1.45 system-ui,sans-serif}
+  #erreur button{margin-top:14px; padding:14px 20px; border:none; border-radius:18px; background:#2e7d32; color:#fff; font-size:20px; font-weight:bold}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<canvas id="camerafeed"></canvas>
+
+<div id="autorisation" class="ecran">
+  <h1>🎄 Mayez à Noël</h1>
+  <p>Pour jouer, le jeu a besoin du son, du micro, de la caméra et des mouvements du téléphone.</p>
+  <button id="autoriser" class="gros">✅ Autoriser</button>
+  <p id="aideAuto" hidden></p>
+</div>
+
+<div id="accueil" class="ecran" hidden>
+  <div id="carte">
+    <h2>Bonjour Mayez ! 👋</h2>
+    <button id="commencer" class="gros">▶️ Commencer le jeu</button>
+  </div>
+</div>
+
+<div id="bandeau" hidden></div>
+<button id="recommencer" hidden aria-label="Recommencer">🔄</button>
+<div id="etat"></div>
+<div id="credits">Réalité augmentée : moteur 8th Wall © 2026 Niantic Spatial, Inc. Tous droits réservés. Utilisé sous la <a href="../ar/xr/LICENSE.txt" target="_blank">licence XR Engine de Niantic Spatial</a>, fourni sans garantie. three.js : licence MIT.</div>
+<div id="erreur" class="ecran" hidden><div class="boite"><div style="font-size:54px">📷</div><div id="erreurTexte"></div><button onclick="location.reload()">🔄 Réessayer</button></div></div>
+
+<script src="../ar/three.min.js"></script>
+<script src="../ar/xr/xr.js" async data-preload-chunks="slam"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let t0 = performance.now(), journal = [], micro = "?";
+const t = () => ((performance.now() - t0) / 1000).toFixed(1);
+const note = ev => { journal.push(t() + " s : " + ev); if (journal.length > 9) journal.splice(2, 1); };
+
+/* ---------- son et voix (fichiers joués comme la cloche : c'est ce qui marche sur l'iPhone) ---------- */
+let ctx = null;
+const VOIX = ["bonjour", "parti", "cherche", "trouve", "recommence"], fichiers = {}, tampons = {};
+for (const k of VOIX) fichiers[k] = fetch("voix/" + k + ".mp3").then(r => r.arrayBuffer()).catch(() => null);
+function debloquerSon() {
+  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) { return; }
+  const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+}
+async function tampon(k) {
+  if (tampons[k]) return tampons[k];
+  const ab = await fichiers[k]; if (!ab) { note("voix " + k + " pas chargée"); return null; }
+  tampons[k] = await new Promise((ok, ko) => ctx.decodeAudioData(ab.slice(0), ok, ko)).catch(() => null);
+  return tampons[k];
+}
+let sourceVoix = null;
+async function dire(k) {
+  if (!ctx) return;
+  if (ctx.state !== "running") { try { await ctx.resume(); } catch (e) {} }
+  const b = await tampon(k); if (!b) return;
+  if (sourceVoix) { try { sourceVoix.stop(); } catch (e) {} }
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); sourceVoix = s; note("voix : " + k);
+  await new Promise(res => { s.onended = () => { if (sourceVoix === s) sourceVoix = null; res(); }; s.start(); });
+}
+function noteSon(f, d, dt = 0, type = "sine", vol = 0.12) {
+  if (!ctx) return; const a = ctx.currentTime + dt, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(vol, a + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, a + d);
+  o.connect(g).connect(ctx.destination); o.start(a); o.stop(a + d + 0.05);
+}
+const magie = () => { [784, 988, 1175, 1568, 1976, 2349, 3136].forEach((f, i) => noteSon(f, 0.7, i * 0.06, "triangle", 0.09)); noteSon(392, 1.2, 0, "sine", 0.08); };
+
+/* ---------- micro : la permission seulement, sans garder le micro ouvert ---------- */
+function autoriserMicro() {
+  return new Promise(res => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { micro = "pas de reconnaissance vocale"; return res(); }
+    let fini = false; const finir = m => { if (!fini) { fini = true; micro = m; note("micro : " + m); res(); } };
+    try {
+      const r = new SR(); r.lang = "fr-FR";
+      r.onstart = () => { try { r.abort(); } catch (e) {} finir("autorisé"); };
+      r.onerror = e => finir(e.error === "not-allowed" || e.error === "service-not-allowed" ? "refusé" : "erreur " + e.error);
+      r.onend = () => finir(micro === "?" ? "autorisé" : micro);
+      r.start();
+    } catch (e) { finir("erreur " + e.name); }
+    setTimeout(() => finir("pas de réponse"), 10000);
+  });
+}
+
+/* ---------- la scène ---------- */
+let scene, camera, renderer, sol, sapin = null, horloge = 0, pret = false, suivi = "", cherche = false, debutCherche = 0;
+let images = 0, derniereImage = 0, camDebut = 0, coupures = 0, typeTrouve = "", essais = 0, vus = [];
+const raycaster = new THREE.Raycaster();
+
+// un sapin simple : trois cônes, un tronc, une étoile (le beau sapin vient à l'étape 4)
+function fabriquerSapin() {
+  const g = new THREE.Group(), vert = new THREE.MeshStandardMaterial({ color: 0x1b7a34, roughness: 0.8, flatShading: true });
+  for (const [r, h, y] of [[0.62, 0.62, 0.42], [0.5, 0.55, 0.78], [0.36, 0.48, 1.1]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), vert); c.position.y = y; g.add(c); }
+  const tronc = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.25, 10), new THREE.MeshStandardMaterial({ color: 0x6d4c41 })); tronc.position.y = 0.12; g.add(tronc);
+  const etoile = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshStandardMaterial({ color: 0xffd54a, emissive: 0xffb300, emissiveIntensity: 0.8 }));
+  etoile.position.y = 1.42; g.add(etoile); g.userData.etoile = etoile;
+  return g;
+}
+function initScene() {
+  ({ scene, camera, renderer } = XR8.Threejs.xrScene());
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.8));
+  const soleil = new THREE.DirectionalLight(0xffffff, 0.6); soleil.position.set(2, 6, 3); scene.add(soleil);
+  sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ visible: false }));
+  sol.rotation.x = -Math.PI / 2; scene.add(sol);
+  camera.position.set(0, 3, 0);   // le sol est à y = 0, le téléphone à 3 unités au-dessus
+  XR8.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
+}
+function surSol(x = 0, y = -0.1) {
+  raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+  const h = raycaster.intersectObject(sol);
+  return h.length && h[0].distance > 1.5 && h[0].distance < 12 ? h[0].point : null;
+}
+function poser(p, type) {
+  sapin = fabriquerSapin(); sapin.position.copy(p); sapin.scale.setScalar(0.001);
+  sapin.userData.taille = type === "sol" ? 0.8 : 0.45; sapin.userData.ne = horloge;
+  scene.add(sapin); cherche = false; typeTrouve = type;
+  const d = camera.position.distanceTo(p).toFixed(1);
+  note("sapin posé sur : " + type + " à " + d + " u");
+  magie(); bandeau("🎄 Un sapin magique !"); setTimeout(() => dire("trouve"), 700);
+}
+// chercher une surface au milieu de l'écran, tout seul, sans toucher
+function chercher() {
+  if (!cherche || sapin) return;
+  const ecoule = (performance.now() - debutCherche) / 1000;
+  if (ecoule < 4) return;                        // le laisser regarder un peu
+  essais++;
+  let hits = [];
+  if (suivi === "NORMAL") try { hits = XR8.XrController.hitTest(0.5, 0.55, ["DETECTED_SURFACE", "FEATURE_POINT"]) || []; } catch (e) {}
+  if (hits.length) {
+    const h = hits[0], p = new THREE.Vector3(h.position.x, h.position.y, h.position.z), d = camera.position.distanceTo(p);
+    if (d > 0.8 && d < 8) {
+      vus.push({ p, type: h.type }); if (vus.length > 5) vus.shift();
+      const m = vus.reduce((a, v) => a.add(v.p), new THREE.Vector3()).multiplyScalar(1 / vus.length);
+      if (vus.length >= 4 && vus.every(v => v.p.distanceTo(m) < 0.4)) { poser(m, h.type === "DETECTED_SURFACE" ? "surface" : "objet"); return; }
+    }
+  }
+  if (ecoule > 12) { const p = surSol(); if (p) poser(p, "sol"); else if (essais % 8 === 0) note("pas de sol devant (téléphone trop droit ?)"); }   // rien de net : on le pose sur le sol devant lui
+}
+
+function bandeau(txt) { const b = $("bandeau"); b.textContent = txt; b.hidden = false; }
+function erreur(txt) { $("erreurTexte").innerHTML = txt; $("erreur").hidden = false; }
+
+let avant = performance.now(), dernierEssai = 0;
+const moduleJeu = {
+  name: "jeu",
+  onStart: () => {
+    initScene(); pret = true; camDebut = performance.now(); note("caméra ouverte");
+    $("autorisation").hidden = true; $("accueil").hidden = false;
+    dire("bonjour");
+  },
+  onUpdate: ({ processCpuResult }) => {
+    const n = performance.now(), dt = Math.min(0.05, (n - avant) / 1000); avant = n;
+    images++; derniereImage = n;
+    const r = processCpuResult && processCpuResult.reality;
+    const etat = (r && r.trackingStatus) || "NORMAL";
+    if (etat !== suivi) { suivi = etat; note("suivi : " + etat); }
+    horloge += dt;
+    if (n - dernierEssai > 250) { dernierEssai = n; chercher(); }
+    if (sapin) {
+      const a = Math.min(1, (horloge - sapin.userData.ne) / 1.1), e = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * Math.PI * 2.5) : 1;
+      sapin.scale.setScalar(Math.max(0.001, e) * sapin.userData.taille);
+      sapin.userData.etoile.rotation.y += dt * 1.5;
+    }
+  },
+  onCameraStatusChange: ({ status }) => {
+    note("caméra : " + status);
+    if (status === "failed") erreur("<b>La caméra ne s'ouvre pas.</b><br><br>Sur l'iPhone : <b>Réglages</b> › <b>Safari</b> › <b>Appareil photo</b> : <b>Autoriser</b>. Puis touche Réessayer.");
+  },
+  onException: e => { note("erreur : " + String(e && (e.message || e)).slice(0, 80)); }
+};
+function remplirEcran() {
+  const c = $("camerafeed"), dpr = Math.min(window.devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  c.style.width = w + "px"; c.style.height = h + "px";
+  const lw = Math.round(w * dpr), lh = Math.round(h * dpr); if (c.width !== lw || c.height !== lh) { c.width = lw; c.height = lh; }
+}
+addEventListener("resize", remplirEcran);
+const modulePleinEcran = { name: "pleinecran", onAttach: remplirEcran, onStart: remplirEcran, onDeviceOrientationChange: () => setTimeout(remplirEcran, 300), onVideoSizeChange: remplirEcran };
+function demarrerXR() {
+  remplirEcran();
+  XR8.XrController.configure({ disableWorldTracking: false, enableVps: false });
+  XR8.addCameraPipelineModules([modulePleinEcran, XR8.GlTextureRenderer.pipelineModule(), XR8.Threejs.pipelineModule(), XR8.XrController.pipelineModule(), moduleJeu]);
+  XR8.run({ canvas: $("camerafeed"), allowedDevices: XR8.XrConfig.device().MOBILE });
+}
+
+/* ---------- 1. Autoriser : son, mouvements, micro, caméra ---------- */
+$("autoriser").onclick = async () => {
+  debloquerSon();
+  $("autoriser").disabled = true;
+  const aide = $("aideAuto"); aide.hidden = false; aide.textContent = "Réponds « Autoriser » aux questions de l'iPhone.";
+  const demandes = [];   // les mouvements doivent être demandés pendant le toucher
+  try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === "function") demandes.push(DeviceMotionEvent.requestPermission().catch(() => "denied")); } catch (e) {}
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") demandes.push(DeviceOrientationEvent.requestPermission().catch(() => "denied")); } catch (e) {}
+  const rep = await Promise.all(demandes);
+  if (rep.includes("denied")) { erreur("<b>Les mouvements du téléphone sont refusés.</b><br><br>Ferme Safari complètement, rouvre ce lien et touche <b>Autoriser</b> quand l'iPhone le demande."); return; }
+  await autoriserMicro();
+  const lancer = () => { try { demarrerXR(); } catch (e) { erreur("<b>La magie n'a pas pu démarrer.</b><br><small>" + String(e && e.message).slice(0, 100) + "</small>"); } };
+  if (window.XR8) lancer(); else window.addEventListener("xrloaded", lancer, { once: true });
+};
+
+/* ---------- 2. Commencer le jeu : il cherche, le sapin se pose tout seul ---------- */
+$("commencer").onclick = async () => {
+  debloquerSon(); $("accueil").hidden = true; $("recommencer").hidden = false;
+  bandeau("👀 Regarde autour de toi…");
+  cherche = true; debutCherche = performance.now(); vus = []; essais = 0; note("Commencer touché");
+  await dire("parti"); dire("cherche");
+};
+$("recommencer").onclick = () => {
+  debloquerSon();
+  if (sapin) { scene.remove(sapin); sapin = null; }
+  try { XR8.XrController.recenter(); } catch (e) {}
+  bandeau("👀 Regarde autour de toi…"); cherche = true; debutCherche = performance.now(); vus = []; essais = 0; typeTrouve = "";
+  note("recommencer"); dire("recommence");
+};
+
+/* ---------- ligne d'état ---------- */
+setInterval(() => {
+  const n = performance.now();
+  if (camDebut && n - derniereImage > 3000 && !document.hidden) { if (!$("etat").dataset.coupe) { coupures++; note("l'image ne bouge plus"); } $("etat").dataset.coupe = 1; }
+  else delete $("etat").dataset.coupe;
+  const cam = camDebut ? "📷 " + Math.floor((n - camDebut) / 1000) + " s" + ($("etat").dataset.coupe ? " ARRÊTÉE" : "") : "📷 –";
+  $("etat").textContent = cam + " · images : " + images + " · suivi : " + (suivi || "–") + " · micro : " + micro + " · coupures : " + coupures +
+    "\nrecherche : " + (sapin ? "sapin sur " + typeTrouve : cherche ? essais + " essais, " + vus.length + " points vus" : "–") + "\n" + journal.join("\n");
+}, 500);
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mayez : choisir la prononciation</title>
+<style>
+  body{margin:0; padding:max(18px,env(safe-area-inset-top)) 16px 30px; font-family:system-ui,-apple-system,sans-serif; background:#0b3d2e; color:#fffdf6}
+  h1{font-size:24px; margin:4px 0 6px; text-align:center}
+  p{text-align:center; margin:0 0 16px; opacity:.85}
+  button{display:flex; align-items:center; gap:14px; width:100%; max-width:480px; margin:0 auto 12px; padding:16px 18px; border:none; border-radius:18px; background:#fffdf6; color:#222; font-size:22px; font-family:inherit; text-align:left}
+  button .n{flex:0 0 44px; height:44px; border-radius:50%; background:#e53935; color:#fff; font-weight:bold; display:flex; align-items:center; justify-content:center}
+  button .s{margin-left:auto; font-size:26px}
+  button.joue{background:#ffd54a}
+  #voix{text-align:center; font-size:13px; opacity:.6; margin-top:14px}
+</style>
+</head>
+<body>
+<h1>Comment dire « Mayez » ?</h1>
+<p>Touche chaque numéro pour l'écouter avec la voix de ton téléphone, puis dis-moi le bon numéro.</p>
+<div id="liste"></div>
+<div id="voix"></div>
+<script>
+// même choix de voix française que le jeu Mayez à Noël
+const ORTHOGRAPHES = ["Maillèze", "Mâyèze", "Maïèze", "Mayèze", "Maa-yèz", "Maïez", "Maillez"];
+let fr = null;
+function choisir() {
+  const vs = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().replace("_", "-").startsWith("fr"));
+  fr = vs.find(v => ["Amélie", "Audrey", "Thomas", "Marie", "Google français"].some(n => v.name.includes(n))) || vs.find(v => v.lang.replace("_", "-") === "fr-FR") || vs[0] || null;
+  document.getElementById("voix").textContent = fr ? "Voix : " + fr.name : "";
+}
+choisir(); speechSynthesis.onvoiceschanged = choisir;
+function dire(t) {
+  const u = new SpeechSynthesisUtterance(t); u.lang = "fr-FR"; if (fr) u.voice = fr;
+  u.rate = 0.95; u.pitch = 1.15; speechSynthesis.speak(u);
+}
+const liste = document.getElementById("liste");
+ORTHOGRAPHES.forEach((o, i) => {
+  const b = document.createElement("button");
+  b.innerHTML = '<span class="n">' + (i + 1) + '</span><span>' + o + '</span><span class="s">🔊</span>';
+  b.onclick = () => {
+    speechSynthesis.cancel(); document.querySelectorAll("button").forEach(x => x.classList.remove("joue")); b.classList.add("joue");
+    dire(o); dire("Bravo " + o + " ! Tu as trouvé un sapin !");
+  };
+  liste.appendChild(b);
+});
+</script>
+</body>
+</html>

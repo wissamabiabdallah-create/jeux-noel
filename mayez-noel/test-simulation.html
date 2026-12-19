@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Simulation Mayez à Noël</title>
+<style>body{font:14px system-ui;margin:10px;display:flex;gap:12px}iframe{width:390px;height:780px;border:1px solid #888}pre{white-space:pre-wrap;flex:1}</style></head>
+<body><iframe id="jeu" src="index.html?sim=1"></iframe><pre id="out">Simulation en cours…</pre>
+<script>
+// Simule les capteurs d'un iPhone tenu debout : on marche, on tourne, on s'arrête.
+const out = document.getElementById("out"), lignes = [];
+const ecrire = (ok, txt) => { lignes.push((ok === null ? "• " : ok ? "✅ " : "❌ ") + txt); out.textContent = lignes.join("\n"); };
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+let w, E, alpha = 0, marche = false, t0 = performance.now();
+function capteurs() {
+  const t = (performance.now() - t0) / 1000;
+  w.dispatchEvent(new w.DeviceOrientationEvent("deviceorientation", { alpha: (alpha % 360 + 360) % 360, beta: 90, gamma: 0 }));
+  const onde = marche ? Math.sin(2 * Math.PI * 2 * t) : 0, bruit = () => (Math.random() - 0.5) * 0.06;
+  w.dispatchEvent(new w.DeviceMotionEvent("devicemotion", {
+    acceleration: { x: bruit(), y: 1.2 * onde + bruit(), z: 0.5 * onde + bruit() },
+    accelerationIncludingGravity: { x: bruit(), y: -9.8 + 2.5 * onde + bruit(), z: bruit() },
+    rotationRate: { alpha: bruit(), beta: bruit(), gamma: bruit() }, interval: 16 }));
+}
+const cap = () => (E("Math.atan2(Jeu.cible.dir[0], Jeu.cible.dir[1])") * 180 / Math.PI + 360) % 360;
+async function tourner(vers, ms = 1200) { const de = alpha, n = ms / 30; for (let i = 1; i <= n; i++) { alpha = de + (vers - de) * i / n; await dormir(30); } await dormir(300); }
+document.getElementById("jeu").onload = async () => {
+  w = document.getElementById("jeu").contentWindow; E = x => w.eval(x);
+  setInterval(capteurs, 16);
+  await dormir(800);
+  E('autorisationFaite(); $("jouer").onclick();'); await dormir(1800); E("cacherAideCamera()");
+  ecrire(E('Vue.mode') === "capteur", "Les capteurs d'orientation sont pris en compte (mode " + E('Vue.mode') + ")");
+  // 1. marche
+  E("Jeu.etat='essaiMarche'");
+  marche = false; await dormir(2500); const immobile = E("Marche.enMarche");
+  marche = true; await dormir(2500); const bouge = E("Marche.enMarche"), pas = E("Vue.pas");
+  ecrire(!immobile, "Téléphone immobile : pas vu comme marche");
+  ecrire(bouge, "On marche : vu comme marche (" + pas + " pas comptés en 2,5 s, mvt " + E("Math.sqrt(Marche.energie).toFixed(2)") + ")");
+  // 2. surprise au milieu, sapin vers 30 s
+  E("Jeu.cible=null; Bonus.actuel=null; Jeu.allerMarcher()");
+  let tBonus = null, tSapin = null, bonusPendantSapin = false; const d0 = performance.now();
+  while (performance.now() - d0 < 45000) {
+    const s = (performance.now() - d0) / 1000;
+    if (tBonus === null && E("!!Bonus.actuel")) tBonus = s;
+    if (E("Jeu.etat") === "chercher") { tSapin = s; bonusPendantSapin = E("!!Bonus.actuel"); break; }
+    await dormir(250);
+  }
+  ecrire(tBonus !== null && tBonus > 10 && tBonus < 17, "Surprise pendant la marche à " + (tBonus ? tBonus.toFixed(1) : "–") + " s (attendu vers 13 s)");
+  ecrire(tSapin !== null && tSapin > 27 && tSapin < 36, "Nouveau sapin à " + (tSapin ? tSapin.toFixed(1) : "–") + " s (attendu vers 30 s)");
+  ecrire(tSapin !== null && !bonusPendantSapin, "Aucune surprise à l'écran quand le sapin apparaît");
+  if (tSapin === null) return ecrire(false, "Pas de sapin : arrêt du test");
+  // 3. le sapin reste dans sa direction quand on tourne
+  marche = false;
+  const capSapin = cap(); ecrire(null, "Sapin placé vers " + capSapin.toFixed(0) + "° (téléphone vers " + ((-alpha % 360 + 360) % 360).toFixed(0) + "°)");
+  let fautes = 0, vus = 0, cote = 0, essais = 0;
+  for (let a = 0; a < 360; a += 15) {
+    E("Jeu.cible.vuDernier = Jeu.t"); // pendant ce tour, on empêche le sapin de revenir devant (testé à part ensuite)
+    await tourner(-a, 500);
+    const pr = E("projeter(Jeu.cible.dir)"), ok = E("Jeu.cible.pr && Jeu.cible.pr.ok && Jeu.cible.pr.sx > 0 && Jeu.cible.pr.sx < W");
+    let ecart = ((capSapin - a + 540) % 360) - 180; // >0 : le sapin est à droite
+    if (Math.abs(ecart) < 10 && !ok) fautes++; // l'écran montre environ ±16° de chaque côté en portrait
+    if (Math.abs(ecart) > 35 && ok) fautes++;
+    if (ok) vus++;
+    if (Math.abs(ecart) > 30) { essais++; if ((pr.x >= 0) === (ecart > 0)) cote++; }
+  }
+  ecrire(fautes === 0, "Tour complet de 360° : sapin visible seulement quand on le regarde (" + vus + " positions sur 24, " + fautes + " erreur)");
+  ecrire(cote === essais, "Flèche et voix « tourne à droite / à gauche » du bon côté : " + cote + "/" + essais);
+  ecrire(Math.abs(cap() - capSapin) < 1, "Le sapin n'a pas bougé pendant le tour (" + cap().toFixed(0) + "°)");
+  // 4. perdu trop longtemps : il revient devant
+  await tourner(-(capSapin + 180), 800); const dosD = performance.now();
+  while (performance.now() - dosD < 20000 && Math.abs(((cap() - (capSapin + 180)) + 540) % 360 - 180) > 30) await dormir(500);
+  const tRetour = (performance.now() - dosD) / 1000;
+  ecrire(tRetour < 19, "Dos au sapin : il revient devant l'enfant après " + tRetour.toFixed(1) + " s (attendu vers 16 s)");
+  ecrire(null, "Fin de la simulation.");
+};
+</script></body></html>

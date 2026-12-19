@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Test des nouveaux jeux</title>
+<style>body{font:14px system-ui;margin:10px;display:flex;gap:12px}iframe{width:390px;height:780px;border:1px solid #888}pre{white-space:pre-wrap;flex:1}</style></head>
+<body><iframe id="jeu" src="index.html?test=1"></iframe><pre id="out">Test en cours…</pre>
+<script>
+// Joue automatiquement les nouveaux jeux de Mayez (sans caméra) et note ce qui marche.
+const out = document.getElementById("out"), lignes = [];
+const ecrire = (ok, t) => { lignes.push((ok === null ? "• " : ok ? "✅ " : "❌ ") + t); out.textContent = lignes.join("\n"); };
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+let w, E, erreurs = [];
+async function jouer(nom, action, maxS) {
+  let fini = false; erreurs = [];
+  w.__fin = () => { fini = true; };
+  E(`Jeu.etat="defi"; Voix.ok=false; montrer("defi"); genDefi++; defiTransparent(false); DEFIS.${nom}(() => window.__fin())`);
+  const t0 = performance.now();
+  while (!fini && performance.now() - t0 < maxS * 1000) { try { await action(); } catch (e) { erreurs.push(String(e)); } await dormir(250); }
+  const s = ((performance.now() - t0) / 1000).toFixed(1);
+  ecrire(fini && !erreurs.length, nom + " : " + (fini ? "terminé en " + s + " s" : "pas terminé") + (erreurs.length ? " — erreur : " + erreurs[0] : ""));
+  E('genDefi++; cacher("defi"); defiTransparent(false)'); await dormir(300);
+}
+const clic = (el, x, y) => { const r = el.getBoundingClientRect(); x = x ?? r.left + r.width / 2; y = y ?? r.top + r.height / 2;
+  for (const t of ["pointerdown", "pointerup"]) el.dispatchEvent(new w.PointerEvent(t, { clientX: x, clientY: y, bubbles: true })); el.click && t === undefined; };
+document.getElementById("jeu").onload = async () => {
+  w = document.getElementById("jeu").contentWindow; E = x => w.eval(x);
+  w.addEventListener("error", e => erreurs.push(e.message));
+  await dormir(800); E('autorisationFaite(); cacher("accueil"); Voix.parler = () => new Promise(r => setTimeout(r, 150))');
+  const d = w.document;
+  // 1. couleurs : sans caméra, le bouton photo accepte
+  await jouer("couleursCamera", async () => { const b = d.querySelector(".btnVoila"); if (b) b.click(); await dormir(600); }, 25);
+  // 2. lutin : on le touche quand il est visible
+  await jouer("lutin", async () => { const l = d.querySelector(".lutin"); if (l && l.style.display !== "none") l.click(); await dormir(600); }, 25);
+  // 3. boules de neige : on vise le bonhomme le plus proche
+  await jouer("bouleDeNeige", async () => { const champ = d.querySelector(".champNeige"), b = [...d.querySelectorAll(".bdn")].find(x => x.textContent === "⛄"); if (champ && b) { const r = b.getBoundingClientRect(); if (r.left > 0 && r.right < w.innerWidth) { champ.dispatchEvent(new w.PointerEvent("pointerup", { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true })); await dormir(500); } } }, 60);
+  // 4. traîneau : on glisse le doigt sous le cadeau le plus bas
+  await jouer("traineau", async () => { const ciel = d.querySelector(".traineauCiel"); const c = [...d.querySelectorAll(".cadeauTombe")].sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0]; if (ciel && c) { const r = c.getBoundingClientRect(); ciel.dispatchEvent(new w.PointerEvent("pointerdown", { clientX: r.left + r.width / 2, clientY: r.top, bubbles: true, buttons: 1 })); } }, 60);
+  // 5. la danse avec l'ami du cadeau : sans caméra, elle se termine sans bloquer
+  erreurs = []; E('genFete++; window.__g = genFete; Jeu.etat = "cadeau"; montrer("fete")');
+  const t0 = performance.now(); let finDanse = false; E('Voix.ok=false; danseAvecAmi(window.__g, THEME.amis ? THEME.amis[0] : { le: "le nounours", e: "🧸" }).then(() => window.__danse = true)');
+  while (performance.now() - t0 < 20000 && !E("window.__danse")) await dormir(300);
+  ecrire(!!E("window.__danse") && !E('$("corps").classList.contains("visible")'), "Danse avec l'ami : se termine et revient à la fête (" + ((performance.now() - t0) / 1000).toFixed(1) + " s, sans caméra)" + (erreurs.length ? " — erreur : " + erreurs[0] : ""));
+  ecrire(null, "Fin du test.");
+};
+</script></body></html>

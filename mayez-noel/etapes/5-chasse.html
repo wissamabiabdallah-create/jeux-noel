@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mayez à Noël · étape 5 : la chasse aux sapins</title>
+<!--
+  Réalité augmentée : moteur 8th Wall, © 2026 Niantic Spatial, Inc. Tous droits réservés.
+  Utilisé sous la licence « XR Engine License Agreement » de Niantic Spatial (texte complet : ../ar/xr/LICENSE.txt),
+  fourni « tel quel », sans aucune garantie (voir la section sur l'exclusion de garanties de cette licence).
+  three.js © 2010-2023 three.js authors, licence MIT.
+  Voix : Piper, voix française « siwis ».
+-->
+<style>
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+  html,body{margin:0; height:100%; overflow:hidden; background:#000; color:#fff; font-family:system-ui,-apple-system,sans-serif; touch-action:none}
+  #camerafeed{position:fixed; left:0; top:0; display:block}
+  .ecran{position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:28px; text-align:center}
+  #autorisation{background:radial-gradient(circle at 50% 30%, #1e6b4f, #0b3d2e 70%); z-index:8}
+  #autorisation h1{margin:0; font-size:34px}
+  #autorisation p{margin:0; font-size:19px; line-height:1.45; max-width:420px}
+  .gros{padding:20px 34px; border:none; border-radius:26px; background:#e53935; color:#fff; font-size:25px; font-weight:bold; box-shadow:0 6px 0 #9e1f1c}
+  .gros:active{transform:translateY(4px); box-shadow:0 2px 0 #9e1f1c}
+  #accueil{z-index:4; pointer-events:none}
+  #carte{pointer-events:auto; display:flex; flex-direction:column; align-items:center; gap:18px; padding:26px 30px; border-radius:30px; background:rgba(11,61,46,.82); box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  #carte h2{margin:0; font-size:38px}
+  #commencer{background:#2e7d32; box-shadow:0 6px 0 #1b4d1f}
+  #bandeau{position:fixed; z-index:3; left:50%; top:max(14px,env(safe-area-inset-top)); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.65); font-size:21px; line-height:1.3; text-align:center; transition:opacity .4s}
+  #recommencer{position:fixed; z-index:3; right:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(0,0,0,.5); font-size:28px}
+  #etat{position:fixed; z-index:3; left:8px; right:80px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 30px); font:12px/1.35 ui-monospace,Menlo,monospace; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:pre-wrap}
+  #credits{position:fixed; z-index:3; left:8px; right:8px; bottom:max(2px,env(safe-area-inset-bottom)); font:9px/1.25 system-ui,sans-serif; color:rgba(255,255,255,.75); text-shadow:0 0 3px #000; text-align:center}
+  #credits a{color:inherit}
+  #erreur{background:rgba(4,26,18,.95); z-index:20}
+  #erreur .boite{background:#fffdf6; color:#222; border-radius:24px; padding:22px; max-width:440px; font:18px/1.45 system-ui,sans-serif}
+  #erreur button{margin-top:14px; padding:14px 20px; border:none; border-radius:18px; background:#2e7d32; color:#fff; font-size:20px; font-weight:bold}
+  #fleche{position:fixed; z-index:3; top:45%; font-size:80px; filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); animation:pousse 0.9s ease-in-out infinite}
+  #fleche.gauche{left:10px} #fleche.droite{right:10px}
+  @keyframes pousse{0%,100%{transform:translateX(0)}50%{transform:translateX(10px)}}
+  #fleche.gauche{animation-direction:reverse}
+  #compteur{position:fixed; z-index:3; right:14px; top:calc(max(14px,env(safe-area-inset-top)) + 64px); padding:8px 16px; border-radius:20px; background:rgba(4,26,18,.65); font-size:28px; font-weight:bold}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<canvas id="camerafeed"></canvas>
+
+<div id="autorisation" class="ecran">
+  <h1>🎄 Mayez à Noël</h1>
+  <p>Pour jouer, le jeu a besoin du son, du micro, de la caméra et des mouvements du téléphone.</p>
+  <button id="autoriser" class="gros">✅ Autoriser</button>
+  <p id="aideAuto" hidden></p>
+</div>
+
+<div id="accueil" class="ecran" hidden>
+  <div id="carte">
+    <h2>Bonjour Mayez ! 👋</h2>
+    <button id="commencer" class="gros">▶️ Commencer le jeu</button>
+  </div>
+</div>
+
+<div id="bandeau" hidden></div>
+<button id="recommencer" hidden aria-label="Recommencer">🔄</button>
+<div id="fleche" hidden>➡️</div>
+<div id="compteur" hidden>🎄 0</div>
+<div id="etat"></div>
+<div id="credits">Réalité augmentée : moteur 8th Wall © 2026 Niantic Spatial, Inc. Tous droits réservés. Utilisé sous la <a href="../ar/xr/LICENSE.txt" target="_blank">licence XR Engine de Niantic Spatial</a>, fourni sans garantie. three.js : licence MIT.</div>
+<div id="erreur" class="ecran" hidden><div class="boite"><div style="font-size:54px">📷</div><div id="erreurTexte"></div><button onclick="location.reload()">🔄 Réessayer</button></div></div>
+
+<script src="../ar/three.min.js"></script>
+<script src="../ar/xr/xr.js" async data-preload-chunks="slam"></script>
+<script src="sapin3d.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let t0 = performance.now(), journal = [], micro = "?";
+const t = () => ((performance.now() - t0) / 1000).toFixed(1);
+const note = ev => { journal.push(t() + " s : " + ev); if (journal.length > 9) journal.splice(2, 1); };
+
+/* ---------- son et voix (fichiers joués comme la cloche : c'est ce qui marche sur l'iPhone) ---------- */
+let ctx = null;
+const VOIX = ["bonjour", "parti", "recommence", "chasse_debut", "chasse_cache", "chasse_gauche", "chasse_droite", "chasse_derriere", "chasse_trouve", "chasse_trouve2", "chasse_marche", "chasse_touche"], fichiers = {}, tampons = {};
+for (const k of VOIX) fichiers[k] = fetch("voix/" + k + ".mp3").then(r => r.arrayBuffer()).catch(() => null);
+function debloquerSon() {
+  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) { return; }
+  const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+}
+async function tampon(k) {
+  if (tampons[k]) return tampons[k];
+  const ab = await fichiers[k]; if (!ab) { note("voix " + k + " pas chargée"); return null; }
+  tampons[k] = await new Promise((ok, ko) => ctx.decodeAudioData(ab.slice(0), ok, ko)).catch(() => null);
+  return tampons[k];
+}
+let sourceVoix = null;
+async function dire(k) {
+  if (!ctx) return;
+  if (ctx.state !== "running") { try { await ctx.resume(); } catch (e) {} }
+  const b = await tampon(k); if (!b) return;
+  if (sourceVoix) { try { sourceVoix.stop(); } catch (e) {} }
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); sourceVoix = s; note("voix : " + k);
+  await new Promise(res => { s.onended = () => { if (sourceVoix === s) sourceVoix = null; res(); }; s.start(); });
+}
+function noteSon(f, d, dt = 0, type = "sine", vol = 0.12) {
+  if (!ctx) return; const a = ctx.currentTime + dt, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(vol, a + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, a + d);
+  o.connect(g).connect(ctx.destination); o.start(a); o.stop(a + d + 0.05);
+}
+const magie = () => { [784, 988, 1175, 1568, 1976, 2349, 3136].forEach((f, i) => noteSon(f, 0.7, i * 0.06, "triangle", 0.09)); noteSon(392, 1.2, 0, "sine", 0.08); };
+
+/* ---------- micro : la permission seulement, sans garder le micro ouvert ---------- */
+function autoriserMicro() {
+  return new Promise(res => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { micro = "pas de reconnaissance vocale"; return res(); }
+    let fini = false; const finir = m => { if (!fini) { fini = true; micro = m; note("micro : " + m); res(); } };
+    try {
+      const r = new SR(); r.lang = "fr-FR";
+      r.onstart = () => { try { r.abort(); } catch (e) {} finir("autorisé"); };
+      r.onerror = e => finir(e.error === "not-allowed" || e.error === "service-not-allowed" ? "refusé" : "erreur " + e.error);
+      r.onend = () => finir(micro === "?" ? "autorisé" : micro);
+      r.start();
+    } catch (e) { finir("erreur " + e.name); }
+    setTimeout(() => finir("pas de réponse"), 10000);
+  });
+}
+
+/* ---------- la scène ---------- */
+let scene, camera, renderer, sol, sapin = null, horloge = 0, pret = false, suivi = "";
+let images = 0, derniereImage = 0, camDebut = 0, coupures = 0;
+// la chasse : un sapin caché apparaît à gauche ou à droite après environ 30 s de marche ; on le trouve en le regardant
+let chasse = false, trouves = 0, tempsMarche = 0, dActuelle = 0, aLEcran = false, vuDepuis = 0;
+let phase = "", derniereAide = 0, cote = "", disparait = 0;
+const MARCHE_PAR_SAPIN = 15, PREMIER = 5;   // secondes de marche avant chaque sapin (le premier vient vite)
+
+/* ---------- les pas : comme le podomètre de l'iPhone, d'après les secousses du téléphone ---------- */
+// Safari ne donne pas le compteur de pas de l'iPhone : on compte les pas nous-mêmes avec l'accéléromètre.
+// À chaque pas, la force ressentie par le téléphone monte puis redescend. On compte un pas quand ce pic est net,
+// et on ne dit « il marche » que si les pas se suivent à un rythme de marche (entre 0,3 et 1,1 s), au moins 3 de suite.
+let pas = 0, rapide = 9.8, fond = 9.8, enHaut = false, picT = 0, picMax = 0, dernierPas = 0, pasRecents = [], marcheEnCours = false, tMotion = 0;
+const SEUIL_PIC = 1.1, SEUIL_BAS = 0.3;
+addEventListener("devicemotion", e => {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+  const n = performance.now() / 1000, a = Math.hypot(g.x, g.y, g.z); tMotion = n;
+  rapide += (a - rapide) * 0.35; fond += (a - fond) * 0.02;
+  const d = rapide - fond;
+  if (!enHaut && d > SEUIL_PIC) { enHaut = true; picT = n; picMax = d; }
+  else if (enHaut) {
+    if (d > picMax) { picMax = d; picT = n; }
+    if (d < SEUIL_BAS) {
+      enHaut = false;
+      const ecart = picT - dernierPas;
+      if (picMax < 9 && ecart > 0.3) {                       // un vrai pas (pas une grosse secousse, pas un rebond)
+        if (ecart < 1.1) { pasRecents.push(picT); pas++; } else pasRecents = [picT];
+        dernierPas = picT;
+      }
+    }
+  }
+  pasRecents = pasRecents.filter(t => n - t < 3);
+  marcheEnCours = pasRecents.length >= 3 && n - dernierPas < 1.2;
+});
+const raycaster = new THREE.Raycaster();
+
+// le beau sapin (sapin3d.js) : 1 unité de haut, agrandi à la pose
+let reflet = null, prepare = null;
+function fabriquerSapin() { return BeauSapin.fabriquer(THREE, { reflet }); }
+// le premier sapin a été préparé caché sous le sol : on le reprend tel quel
+function prendreSapin() { if (prepare) { const s = prepare; prepare = null; s.visible = true; return s; } return fabriquerSapin(); }
+function initScene() {
+  ({ scene, camera, renderer } = XR8.Threejs.xrScene());
+  try { reflet = BeauSapin.environnement(THREE, renderer); } catch (e) { note("reflets : " + e.message); }
+  // préparer le sapin à l'avance (ses couleurs et reflets), pour que l'image ne s'arrête pas quand il apparaît
+  try { const essai = fabriquerSapin(); essai.position.set(0, -50, 0); scene.add(essai); renderer.compile(scene, camera); essai.visible = false; prepare = essai; } catch (e) { note("préparation : " + e.message); }
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.8));
+  const soleil = new THREE.DirectionalLight(0xffffff, 0.6); soleil.position.set(2, 6, 3); scene.add(soleil);
+  sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ visible: false }));
+  sol.rotation.x = -Math.PI / 2; scene.add(sol);
+  camera.position.set(0, 3, 0);   // le sol est à y = 0, le téléphone à 3 unités au-dessus
+  XR8.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
+}
+// par terre, droit devant le téléphone, à 4,5 unités (environ deux pas) : assez près pour bien le voir
+const avantCam = new THREE.Vector3();
+function solDevant() {
+  camera.getWorldDirection(avantCam); avantCam.y = 0;
+  if (avantCam.lengthSq() < 0.01) return null;          // téléphone à plat : on attend
+  avantCam.normalize().multiplyScalar(4.5);
+  return new THREE.Vector3(camera.position.x + avantCam.x, 0, camera.position.z + avantCam.z);
+}
+function surSol(x = 0, y = -0.1) {
+  raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+  const h = raycaster.intersectObject(sol);
+  return h.length && h[0].distance > 1.5 && h[0].distance < 12 ? h[0].point : null;
+}
+// faire apparaître un sapin caché sur le côté (à gauche ou à droite), par terre, à 4,5 unités
+const vTmp = new THREE.Vector3();
+function cacherSapin() {
+  camera.getWorldDirection(vTmp); vTmp.y = 0; if (vTmp.lengthSq() < 0.01) vTmp.set(0, 0, -1); vTmp.normalize();
+  cote = !cote ? (Math.random() < 0.5 ? "gauche" : "droite") : Math.random() < 0.7 ? (cote === "gauche" ? "droite" : "gauche") : cote;   // le plus souvent, de l'autre côté que la dernière fois
+  const angle = (cote === "gauche" ? 1 : -1) * (Math.PI / 2 + (Math.random() - 0.5) * 0.5);   // environ un quart de tour
+  const dir = vTmp.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+  const p = new THREE.Vector3(camera.position.x + dir.x * 4.5, 0, camera.position.z + dir.z * 4.5);
+  sapin = prendreSapin(); sapin.position.copy(p); sapin.scale.setScalar(0.001);
+  sapin.rotation.y = Math.atan2(camera.position.x - p.x, camera.position.z - p.z);
+  sapin.userData.taille = 2.6; sapin.userData.ne = horloge;
+  scene.add(sapin); phase = "cache"; vuDepuis = 0; derniereAide = horloge;
+  note("sapin caché à " + cote); bandeau("🎄 Un sapin est caché ! Cherche-le");
+  noteSon(1568, 0.4, 0, "triangle", 0.06); noteSon(2093, 0.5, 0.12, "triangle", 0.06);
+  (async () => { await dire("chasse_cache"); if (phase === "cache" && !aLEcran) aide(); })();
+}
+// l'aide : gauche, droite ou derrière, d'après où est le sapin maintenant
+function ouEst() {
+  vProj.copy(sapin.position); vProj.y += 0.45 * sapin.userData.taille;
+  const local = vProj.clone(); camera.worldToLocal(local);   // x : droite, z : derrière (négatif = devant)
+  if (local.z > 0 && Math.abs(local.x) < local.z * 0.6) return "derriere";
+  return local.x < 0 ? "gauche" : "droite";
+}
+function aide() { derniereAide = horloge; const o = ouEst(); dire(o === "derriere" ? "chasse_derriere" : o === "gauche" ? "chasse_gauche" : "chasse_droite"); }
+
+// enlever un sapin et libérer sa mémoire
+function jeter(s) { scene.remove(s); s.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); }); }
+function distSol(p) { const dx = camera.position.x - p.x, dz = camera.position.z - p.z; return Math.hypot(dx, dz); }
+const vProj = new THREE.Vector3();
+function suivreSapin(dt) {
+  const f = $("fleche");
+  if (!sapin || phase !== "cache") { f.hidden = true; return; }
+  dActuelle = distSol(sapin.position);
+  vProj.copy(sapin.position); vProj.y += 0.45 * sapin.userData.taille; vProj.project(camera);
+  const devant = vProj.z < 1, x = vProj.x, y = vProj.y;
+  aLEcran = devant && Math.abs(x) < 0.75 && Math.abs(y) < 0.95;
+  if (aLEcran) { f.hidden = true; vuDepuis += dt; }
+  else { vuDepuis = 0; f.hidden = false; const gauche = ouEst() === "gauche" || (ouEst() === "derriere" && cote === "gauche"); f.textContent = gauche ? "⬅️" : "➡️"; f.className = gauche ? "gauche" : "droite"; }
+  if (vuDepuis > 0.8) trouve();
+  else if (!aLEcran && horloge - derniereAide > 7 && !sourceVoix) aide();   // il ne le voit toujours pas : on redit où regarder
+}
+async function trouve() {
+  phase = "trouve"; trouves++; $("compteur").textContent = "🎄 " + trouves; $("compteur").hidden = false;
+  note("sapin trouvé n° " + trouves); magie(); bandeau("🎉 Bravo ! Tu as trouvé un sapin !");
+  await dire(trouves === 1 ? "chasse_trouve" : "chasse_trouve2");
+  if (phase !== "trouve") return;
+  phase = "toucher"; bandeau("👆 Touche le sapin !"); dire("chasse_touche");   // (plus tard : le petit jeu du sapin vient ici)
+}
+// il touche le sapin : le sapin disparaît dans des étincelles, et la marche reprend
+const vBoite = new THREE.Box3(), vCoin = new THREE.Vector3();
+function toucheLeSapin(px, py) {
+  vBoite.setFromObject(sapin);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < 8; i++) {
+    vCoin.set(i & 1 ? vBoite.max.x : vBoite.min.x, i & 2 ? vBoite.max.y : vBoite.min.y, i & 4 ? vBoite.max.z : vBoite.min.z).project(camera);
+    const sx = (vCoin.x + 1) / 2 * innerWidth, sy = (1 - vCoin.y) / 2 * innerHeight;
+    x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+  }
+  return px > x0 - 50 && px < x1 + 50 && py > y0 - 50 && py < y1 + 50;
+}
+addEventListener("pointerdown", e => {
+  if (phase !== "toucher" || !sapin || e.target.closest("button")) return;
+  if (!toucheLeSapin(e.clientX, e.clientY)) return;
+  phase = "disparait"; disparait = 0; note("sapin touché, il disparaît");
+  [1568, 1175, 880, 659, 523].forEach((f, i) => noteSon(f, 0.35, i * 0.07, "triangle", 0.07));
+});
+function finDisparition() {
+  jeter(sapin); sapin = null; phase = "marche"; tempsMarche = 0;
+  bandeau("🚶 Marche dans la maison, un autre sapin va se cacher"); dire("chasse_marche");
+}
+// est-ce qu'il marche ? on regarde de combien le téléphone avance (moyenne sur une seconde environ)
+// le minuteur de marche n'avance que pendant qu'il marche (les pas), et s'arrête dès qu'il s'arrête
+function mesurerMarche(dt) {
+  if (phase !== "marche" && phase !== "debut") return;
+  if (marcheEnCours) tempsMarche += dt;
+  if (tempsMarche >= (phase === "debut" ? PREMIER : MARCHE_PAR_SAPIN) && !sourceVoix) cacherSapin();
+}
+function bandeau(txt) { const b = $("bandeau"); b.textContent = txt; b.hidden = false; }
+function erreur(txt) { $("erreurTexte").innerHTML = txt; $("erreur").hidden = false; }
+
+let avant = performance.now(), dernierEssai = 0;
+const moduleJeu = {
+  name: "jeu",
+  onStart: () => {
+    initScene(); pret = true; camDebut = performance.now(); note("caméra ouverte");
+    $("autorisation").hidden = true; $("accueil").hidden = false;
+    dire("bonjour");
+  },
+  onUpdate: ({ processCpuResult }) => {
+    const n = performance.now(), dt = Math.min(0.05, (n - avant) / 1000); avant = n;
+    images++; derniereImage = n;
+    const r = processCpuResult && processCpuResult.reality;
+    const etat = (r && r.trackingStatus) || "NORMAL";
+    if (etat !== suivi) { suivi = etat; note("suivi : " + etat); }
+    horloge += dt;
+    if (chasse) mesurerMarche(dt);
+    if (sapin) {
+      const a = Math.min(1, (horloge - sapin.userData.ne) / 1.1);
+      let e = a < 1 ? 1 - Math.pow(1 - a, 3) * Math.cos(a * Math.PI * 2.5) : 1;
+      if (phase === "disparait") { disparait += dt / 0.6; e = Math.max(0, 1 - disparait) * (1 + 0.25 * Math.sin(disparait * Math.PI)); sapin.rotation.y += dt * 8; }
+      sapin.scale.setScalar(Math.max(0.001, e) * sapin.userData.taille);
+      if (phase === "disparait" && disparait >= 1) finDisparition(); else sapin.userData.animer(dt);
+    }
+    suivreSapin(dt);
+  },
+  onCameraStatusChange: ({ status }) => {
+    note("caméra : " + status);
+    if (status === "failed") erreur("<b>La caméra ne s'ouvre pas.</b><br><br>Sur l'iPhone : <b>Réglages</b> › <b>Safari</b> › <b>Appareil photo</b> : <b>Autoriser</b>. Puis touche Réessayer.");
+  },
+  onException: e => { note("erreur : " + String(e && (e.message || e)).slice(0, 80)); }
+};
+function remplirEcran() {
+  const c = $("camerafeed"), dpr = Math.min(window.devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  c.style.width = w + "px"; c.style.height = h + "px";
+  const lw = Math.round(w * dpr), lh = Math.round(h * dpr); if (c.width !== lw || c.height !== lh) { c.width = lw; c.height = lh; }
+}
+addEventListener("resize", remplirEcran);
+const modulePleinEcran = { name: "pleinecran", onAttach: remplirEcran, onStart: remplirEcran, onDeviceOrientationChange: () => setTimeout(remplirEcran, 300), onVideoSizeChange: remplirEcran };
+function demarrerXR() {
+  remplirEcran();
+  XR8.XrController.configure({ disableWorldTracking: false, enableVps: false });
+  XR8.addCameraPipelineModules([modulePleinEcran, XR8.GlTextureRenderer.pipelineModule(), XR8.Threejs.pipelineModule(), XR8.XrController.pipelineModule(), moduleJeu]);
+  XR8.run({ canvas: $("camerafeed"), allowedDevices: XR8.XrConfig.device().MOBILE });
+}
+
+/* ---------- 1. Autoriser : son, mouvements, micro, caméra ---------- */
+$("autoriser").onclick = async () => {
+  debloquerSon();
+  $("autoriser").disabled = true;
+  const aide = $("aideAuto"); aide.hidden = false; aide.textContent = "Réponds « Autoriser » aux questions de l'iPhone.";
+  const demandes = [];   // les mouvements doivent être demandés pendant le toucher
+  try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === "function") demandes.push(DeviceMotionEvent.requestPermission().catch(() => "denied")); } catch (e) {}
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") demandes.push(DeviceOrientationEvent.requestPermission().catch(() => "denied")); } catch (e) {}
+  const rep = await Promise.all(demandes);
+  if (rep.includes("denied")) { erreur("<b>Les mouvements du téléphone sont refusés.</b><br><br>Ferme Safari complètement, rouvre ce lien et touche <b>Autoriser</b> quand l'iPhone le demande."); return; }
+  await autoriserMicro();
+  const lancer = () => { try { demarrerXR(); } catch (e) { erreur("<b>La magie n'a pas pu démarrer.</b><br><small>" + String(e && e.message).slice(0, 100) + "</small>"); } };
+  if (window.XR8) lancer(); else window.addEventListener("xrloaded", lancer, { once: true });
+};
+
+/* ---------- 2. Commencer le jeu : il marche, les sapins se cachent, il les cherche ---------- */
+$("commencer").onclick = async () => {
+  debloquerSon(); $("accueil").hidden = true; $("recommencer").hidden = false;
+  bandeau("🚶 Marche dans la maison et cherche les sapins !");
+  chasse = true; phase = "debut"; tempsMarche = 0; note("Commencer touché");
+  await dire("parti"); dire("chasse_debut");
+};
+$("recommencer").onclick = () => {
+  debloquerSon();
+  if (sapin) jeter(sapin); sapin = null; phase = "";
+  trouves = 0; $("compteur").hidden = true; $("fleche").hidden = true;
+  try { XR8.XrController.recenter(); } catch (e) {}
+  chasse = true; phase = "debut"; tempsMarche = 0;
+  bandeau("🚶 Marche dans la maison et cherche les sapins !"); note("recommencer"); dire("recommence");
+};
+
+/* ---------- ligne d'état ---------- */
+setInterval(() => {
+  const n = performance.now();
+  if (camDebut && n - camDebut > 6000 && n - derniereImage > 3000 && !document.hidden) { if (!$("etat").dataset.coupe) { coupures++; note("l'image ne bouge plus"); } $("etat").dataset.coupe = 1; }
+  else delete $("etat").dataset.coupe;
+  const cam = camDebut ? "📷 " + Math.floor((n - camDebut) / 1000) + " s" + ($("etat").dataset.coupe ? " ARRÊTÉE" : "") : "📷 –";
+  $("etat").textContent = cam + " · images : " + images + " · suivi : " + (suivi || "–") + " · micro : " + micro + " · coupures : " + coupures +
+    "\nchasse : " + (phase || "–") + " · trouvés : " + trouves + " · pas : " + pas + " · " + (marcheEnCours ? "🚶 il marche" : "arrêté") + " · minuteur : " + tempsMarche.toFixed(0) + " / " + (phase === "debut" ? PREMIER : MARCHE_PAR_SAPIN) + " s" + (tMotion ? "" : " · capteur de mouvement : rien reçu") +
+    (sapin ? "\nsapin caché à " + cote + " : à " + dActuelle.toFixed(1) + " u · à l'écran : " + (aLEcran ? "oui" : "non") : "") + "\n" + journal.join("\n");
+}, 500);
+</script>
+</body>
+</html>

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1d4a">
+<title>Mayez à Noël · le défi du Père Noël</title>
+<link rel="stylesheet" href="commun.css">
+<style>
+  #scene{position:fixed; inset:0; width:100%; height:100%; display:block}
+  #consigne{position:fixed; z-index:10; left:50%; bottom:calc(max(18px,env(safe-area-inset-bottom)) + 14px); transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px);
+    padding:10px 20px; border-radius:22px; background:rgba(11,29,74,.78); border:2px solid rgba(255,255,255,.25); box-shadow:0 8px 20px rgba(0,0,0,.35);
+    font:bold 20px system-ui,sans-serif; text-align:center; white-space:nowrap}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="compteur" id="compteur"></div>
+<div id="consigne" hidden></div>
+<script src="commun.js"></script>
+<script src="dessins.js"></script>
+<script src="decos.js"></script>
+<script>
+"use strict";
+versionJeu("v1");
+/* Le défi du Père Noël : aider le Père Noël à se préparer, en trois petits défis.
+   1. Coincé dans la cheminée : on ne voit que ses bottes ; Mayez tape vite pour le tirer, il sort plein de suie et éternue.
+   2. Chatouille le Père Noël : il dort sur son traîneau ; Mayez le chatouille, il rit de plus en plus fort, son bonnet s'envole, il se réveille.
+   3. Le Père Noël a faim : Mayez glisse des biscuits et du lait dans sa bouche ; une carotte (pour les rennes !) le fait grimacer.
+   Tout est dessiné en formes. La voix ne parle qu'au début de chaque défi, quand il se trompe, et à la fin. */
+Son.charger(["pn_defi", "pn_cheminee", "pn_atchoum", "pn_dort", "pn_hohoho", "pn_reveille", "pn_faim", "pn_miam", "pn_beurk", "pn_merci", "bravo", "super"]);
+const c = $("scene"), x = c.getContext("2d");
+let W = 0, H = 0, temps = 0, avant = performance.now(), defi = -1, joue = false, fini = false, tenu = null;
+function taille() { const r = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; x.setTransform(r, 0, 0, r, 0, 0); }
+const DEFIS = ["cheminee", "chatouille", "faim"];
+function majCompteur() { $("compteur").innerHTML = '<span class="plein" style="font-size:24px">🎅</span>' + DEFIS.map((_, i) => '<span class="' + (i < defi || fini ? "plein" : "") + '" style="font-size:24px">⭐</span>').join(""); }
+function consigne(t) { const d = $("consigne"); d.textContent = t; d.hidden = !t; }
+
+/* ---------- le Père Noël, vu de face ---------- */
+// o : yeux ("ouverts", "fermes", "rire", "surpris"), bouche ("sourire", "rire", "ouverte", "grimace", "o"), suie, bonnet (true/false), corps (true/false)
+function pereNoel(px, py, s, o = {}) {
+  x.save(); x.translate(px, py);
+  if (o.corps !== false) {
+    const g = x.createLinearGradient(-s * 0.5, 0, s * 0.5, 0); g.addColorStop(0, "#b71c1c"); g.addColorStop(0.5, "#e53935"); g.addColorStop(1, "#b71c1c");
+    x.fillStyle = g; x.beginPath(); x.moveTo(-s * 0.55, s * 0.95); x.quadraticCurveTo(-s * 0.6, s * 0.2, -s * 0.28, s * 0.05); x.lineTo(s * 0.28, s * 0.05); x.quadraticCurveTo(s * 0.6, s * 0.2, s * 0.55, s * 0.95); x.closePath(); x.fill();
+    x.fillStyle = "#ffffff"; x.fillRect(-s * 0.07, s * 0.08, s * 0.14, s * 0.87);
+    x.fillStyle = "#212121"; x.fillRect(-s * 0.56, s * 0.55, s * 1.12, s * 0.11); x.strokeStyle = "#ffd54a"; x.lineWidth = s * 0.03; x.strokeRect(-s * 0.09, s * 0.545, s * 0.18, s * 0.12);
+    for (const k of [-1, 1]) {   // les bras le long du corps, moufles noires
+      x.save(); x.translate(k * s * 0.4, s * 0.2); x.rotate(-k * 0.35);
+      x.fillStyle = "#c62828"; x.beginPath(); x.roundRect(-s * 0.1, 0, s * 0.2, s * 0.5, s * 0.1); x.fill();
+      x.fillStyle = "#ffffff"; x.fillRect(-s * 0.11, s * 0.42, s * 0.22, s * 0.08);
+      x.fillStyle = "#263238"; x.beginPath(); x.arc(0, s * 0.58, s * 0.09, 0, 7); x.fill();
+      x.restore();
+    }
+  }
+  // visage
+  x.fillStyle = "#f5d0b5"; x.beginPath(); x.arc(0, -s * 0.2, s * 0.32, 0, 7); x.fill();
+  if (o.suie) { x.fillStyle = "rgba(40,30,30,.55)"; [[-0.14, -0.3, 0.12], [0.16, -0.12, 0.1], [0.02, -0.4, 0.09], [-0.2, -0.05, 0.08]].forEach(([a, b, r]) => { x.beginPath(); x.arc(s * a, s * b, s * r, 0, 7); x.fill(); }); }
+  // barbe
+  x.fillStyle = o.suie ? "#cfc8c2" : "#ffffff";
+  x.beginPath(); x.moveTo(-s * 0.36, -s * 0.18); x.quadraticCurveTo(-s * 0.42, s * 0.32, 0, s * 0.38); x.quadraticCurveTo(s * 0.42, s * 0.32, s * 0.36, -s * 0.18); x.quadraticCurveTo(0, s * 0.02, -s * 0.36, -s * 0.18); x.fill();
+  // bouche
+  const b = o.bouche || "sourire";
+  x.fillStyle = "#6d1b1b"; x.strokeStyle = "#6d1b1b"; x.lineWidth = s * 0.03; x.lineCap = "round";
+  if (b === "ouverte") { x.beginPath(); x.ellipse(0, s * 0.06, s * 0.17, s * 0.15 + Math.sin(temps * 5) * s * 0.01, 0, 0, 7); x.fill(); x.fillStyle = "#e57373"; x.beginPath(); x.ellipse(0, s * 0.14, s * 0.1, s * 0.05, 0, 0, 7); x.fill(); }
+  else if (b === "rire") { x.beginPath(); x.ellipse(0, s * 0.03, s * 0.12, s * 0.09, 0, 0, Math.PI); x.fill(); }
+  else if (b === "grimace") { x.beginPath(); x.moveTo(-s * 0.12, s * 0.06); for (let i = 0; i <= 6; i++) x.lineTo(-s * 0.12 + i * s * 0.04, s * 0.06 + (i % 2 ? -1 : 1) * s * 0.025); x.stroke(); }
+  else if (b === "o") { x.beginPath(); x.ellipse(0, s * 0.04, s * 0.05, s * 0.07, 0, 0, 7); x.fill(); }
+  else { x.beginPath(); x.arc(0, -s * 0.02, s * 0.09, 0.3, Math.PI - 0.3); x.stroke(); }
+  // moustache et nez
+  x.fillStyle = o.suie ? "#d7d0ca" : "#ffffff"; x.beginPath(); x.ellipse(-s * 0.12, -s * 0.08, s * 0.14, s * 0.06, 0.25, 0, 7); x.ellipse(s * 0.12, -s * 0.08, s * 0.14, s * 0.06, -0.25, 0, 7); x.fill();
+  x.fillStyle = "#ef9a9a"; x.beginPath(); x.arc(0, -s * 0.15, s * 0.06, 0, 7); x.fill();
+  x.fillStyle = "rgba(255,120,120,.45)"; x.beginPath(); x.arc(-s * 0.2, -s * 0.17, s * 0.055, 0, 7); x.arc(s * 0.2, -s * 0.17, s * 0.055, 0, 7); x.fill();
+  // yeux
+  const y = o.yeux || "ouverts"; x.strokeStyle = "#3e2723"; x.fillStyle = "#3e2723"; x.lineWidth = s * 0.025;
+  if (y === "fermes") { for (const k of [-1, 1]) { x.beginPath(); x.arc(k * s * 0.12, -s * 0.28, s * 0.045, 0.2, Math.PI - 0.2); x.stroke(); } }
+  else if (y === "rire") { for (const k of [-1, 1]) { x.beginPath(); x.arc(k * s * 0.12, -s * 0.26, s * 0.045, Math.PI + 0.3, -0.3); x.stroke(); } }
+  else if (y === "surpris") { for (const k of [-1, 1]) { x.fillStyle = "#fff"; x.beginPath(); x.arc(k * s * 0.12, -s * 0.28, s * 0.06, 0, 7); x.fill(); x.fillStyle = "#3e2723"; x.beginPath(); x.arc(k * s * 0.12, -s * 0.28, s * 0.03, 0, 7); x.fill(); } }
+  else { for (const k of [-1, 1]) { x.beginPath(); x.arc(k * s * 0.12, -s * 0.28, s * 0.035, 0, 7); x.fill(); } x.fillStyle = "#fff"; for (const k of [-1, 1]) { x.beginPath(); x.arc(k * s * 0.12 + s * 0.012, -s * 0.29, s * 0.012, 0, 7); x.fill(); } }
+  // sourcils
+  x.strokeStyle = o.suie ? "#bdb5ae" : "#ffffff"; x.lineWidth = s * 0.04; for (const k of [-1, 1]) { x.beginPath(); x.moveTo(k * s * 0.06, -s * 0.37); x.lineTo(k * s * 0.19, -s * 0.38); x.stroke(); }
+  // bonnet
+  if (o.bonnet !== false) {
+    x.fillStyle = "#e53935"; x.beginPath(); x.moveTo(-s * 0.32, -s * 0.36); x.quadraticCurveTo(-s * 0.1, -s * 0.95, s * 0.48, -s * 0.78); x.quadraticCurveTo(s * 0.3, -s * 0.55, s * 0.32, -s * 0.36); x.fill();
+    x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(0, -s * 0.38, s * 0.36, s * 0.09, 0, 0, 7); x.fill(); x.beginPath(); x.arc(s * 0.49, -s * 0.78, s * 0.08, 0, 7); x.fill();
+  } else { x.fillStyle = "#eeeeee"; x.beginPath(); x.arc(0, -s * 0.36, s * 0.26, Math.PI, 0); x.fill(); x.fillStyle = "#f5d0b5"; x.beginPath(); x.arc(0, -s * 0.33, s * 0.2, Math.PI, 0); x.fill(); }
+  x.restore();
+}
+function bonnetSeul(px, py, s, rot) { x.save(); x.translate(px, py); x.rotate(rot); x.fillStyle = "#e53935"; x.beginPath(); x.moveTo(-s * 0.32, 0); x.quadraticCurveTo(-s * 0.1, -s * 0.6, s * 0.48, -s * 0.42); x.quadraticCurveTo(s * 0.3, -s * 0.2, s * 0.32, 0); x.fill(); x.fillStyle = "#fff"; x.beginPath(); x.ellipse(0, 0, s * 0.36, s * 0.09, 0, 0, 7); x.fill(); x.beginPath(); x.arc(s * 0.49, -s * 0.42, s * 0.08, 0, 7); x.fill(); x.restore(); }
+
+/* ---------- les décors ---------- */
+const flocons = Array.from({ length: 50 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2, v: 0.03 + Math.random() * 0.05 }));
+function ciel(dt, bas = "#3a5aa8") {
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0b1d4a"); g.addColorStop(1, bas); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#fffde7"; x.beginPath(); x.arc(W * 0.82, H * 0.14, Math.min(W, H) * 0.06, 0, 7); x.fill();
+  x.fillStyle = "#fff"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1) f.y = 0; x.globalAlpha = 0.8; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); } x.globalAlpha = 1;
+}
+
+/* ---------- défi 1 : coincé dans la cheminée ---------- */
+const CH = { force: 0, sorti: 0, tapes: 0, secoue: 0 };
+function dessinCheminee(dt) {
+  ciel(dt);
+  // le toit enneigé
+  const ty = H * 0.62; x.fillStyle = "#8d3b2e"; x.beginPath(); x.moveTo(-10, H); x.lineTo(-10, ty + 40); x.lineTo(W * 0.5, ty - 30); x.lineTo(W + 10, ty + 40); x.lineTo(W + 10, H); x.fill();
+  x.fillStyle = "#f1f5ff"; x.beginPath(); x.moveTo(-10, ty + 40); x.lineTo(W * 0.5, ty - 30); x.lineTo(W + 10, ty + 40); x.lineTo(W + 10, ty + 62); x.lineTo(W * 0.5, ty - 8); x.lineTo(-10, ty + 62); x.fill();
+  // la cheminée en briques
+  const cw = Math.min(W * 0.42, 190), cx = W * 0.5, top = ty - 120;
+  const sortie = CH.sorti > 0 ? Math.min(1, CH.sorti) : 0, monte = CH.force * 30 + sortie * H * 0.25;
+  // les jambes et les bottes qui gigotent (avant que la cheminée ne les cache)
+  if (CH.sorti <= 0) {
+    const g = Math.sin(temps * 9) * 0.25 * (1 + CH.secoue), l = cw * 0.55;
+    for (const k of [-1, 1]) {
+      x.save(); x.translate(cx + k * cw * 0.14, top - monte + 6); x.rotate(k * 0.12 + (k > 0 ? g : -g));
+      x.fillStyle = "#d32f2f"; x.fillRect(-cw * 0.08, -l, cw * 0.16, l);
+      x.fillStyle = "#ffffff"; x.fillRect(-cw * 0.1, -l * 0.62, cw * 0.2, cw * 0.06);
+      x.fillStyle = "#212121"; x.beginPath(); x.roundRect(-cw * 0.1, -l - cw * 0.2, cw * 0.2, cw * 0.26, 6); x.fill(); x.beginPath(); x.ellipse(k * cw * 0.06, -l - cw * 0.2, cw * 0.15, cw * 0.07, 0, 0, 7); x.fill();
+      x.restore();
+    }
+  }
+  x.fillStyle = "#b5523b"; x.fillRect(cx - cw / 2, top, cw, ty + 30 - top);
+  x.strokeStyle = "rgba(0,0,0,.18)"; x.lineWidth = 2;
+  for (let r = 0; r < 6; r++) { const yy = top + 18 + r * 22; x.beginPath(); x.moveTo(cx - cw / 2, yy); x.lineTo(cx + cw / 2, yy); x.stroke(); for (let k = 0; k < 4; k++) { const xx = cx - cw / 2 + (k + (r % 2) * 0.5) * cw / 4; x.beginPath(); x.moveTo(xx, yy - 22); x.lineTo(xx, yy); x.stroke(); } }
+  x.fillStyle = "#9c4130"; x.fillRect(cx - cw / 2 - 12, top - 16, cw + 24, 22);
+  x.fillStyle = "#f1f5ff"; x.beginPath(); x.ellipse(cx - cw * 0.2, top - 16, cw * 0.35, 9, 0, Math.PI, 0); x.ellipse(cx + cw * 0.3, top - 16, cw * 0.25, 7, 0, Math.PI, 0); x.fill();
+  // il sort ! tout plein de suie
+  if (CH.sorti > 0) {
+    CH.sorti += dt * 1.2; const a = Math.min(1, CH.sorti), s = Math.min(W * 0.48, 200);
+    x.fillStyle = "rgba(60,60,60," + Math.max(0, 0.5 - a * 0.5) + ")"; for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(cx + Math.sin(i * 2.3) * cw * 0.6, top - a * 90 - i * 12, 22 + a * 30, 0, 7); x.fill(); }
+    pereNoel(cx, top - s * 0.42 - Math.sin(a * Math.PI) * 50, s, { suie: true, yeux: CH.sorti > 1.6 ? "fermes" : "surpris", bouche: CH.sorti > 1.6 ? "o" : "ouverte" });
+  }
+  // la barre de force
+  if (CH.sorti <= 0 && joue) { const bw = Math.min(W * 0.7, 300), bx = W / 2 - bw / 2, by = H * 0.2; x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.roundRect(bx - 4, by - 4, bw + 8, 26, 13); x.fill(); x.fillStyle = "#ffd54a"; x.beginPath(); x.roundRect(bx, by, bw * Math.min(1, CH.force), 18, 9); x.fill(); }
+  if (CH.sorti <= 0) { CH.force = Math.max(0, CH.force - dt * 0.18); CH.secoue = Math.max(0, CH.secoue - dt * 3); }
+}
+async function tapeCheminee() {
+  if (CH.sorti > 0) return;
+  CH.force += 0.07; CH.secoue = 1; CH.tapes++; Son.note(300 + CH.force * 500, 0.1, 0, "triangle", 0.06);
+  if (CH.force >= 1) {
+    CH.sorti = 0.001; consigne(""); Son.pouf(); Son.magie(); Fete.eclat(W / 2, H * 0.4, 30, ["#9e9e9e", "#616161", "#ffd54a", "#ffffff"]);
+    await pause(900); await Son.dire("pn_atchoum"); await pause(500); defiSuivant();
+  }
+}
+
+/* ---------- défi 2 : chatouille le Père Noël ---------- */
+const CHA = { rire: 0, bonnet: null, reveille: false, dernier: 0, zz: 0 };
+function dessinChatouille(dt) {
+  ciel(dt, "#2c4a8c");
+  x.fillStyle = "#e9eefc"; x.fillRect(0, H * 0.72, W, H * 0.28);
+  const s = Math.min(W * 0.5, 210), cx = W * 0.5, cy = H * 0.5;
+  const secousse = CHA.rire > 0 ? Math.sin(temps * 30) * CHA.rire * 6 * (temps - CHA.dernier < 0.5 ? 1 : 0) : 0;
+  pereNoel(cx + secousse, cy + Math.sin(temps * 1.5) * 3, s, { yeux: CHA.reveille ? "ouverts" : temps - CHA.dernier < 0.6 ? "rire" : "fermes", bouche: CHA.reveille ? "sourire" : temps - CHA.dernier < 0.6 ? "rire" : "o", bonnet: !CHA.bonnet });
+  // le traîneau devant lui
+  const tw = Math.min(W * 0.9, 380), ty = cy + s * 0.55;
+  x.fillStyle = "#c62828"; x.beginPath(); x.moveTo(cx - tw / 2, ty); x.lineTo(cx + tw / 2, ty); x.quadraticCurveTo(cx + tw / 2 + 20, ty + s * 0.5, cx + tw * 0.35, ty + s * 0.55); x.lineTo(cx - tw * 0.4, ty + s * 0.55); x.quadraticCurveTo(cx - tw / 2 - 10, ty + s * 0.3, cx - tw / 2, ty); x.fill();
+  x.strokeStyle = "#ffd54a"; x.lineWidth = 5; x.beginPath(); x.moveTo(cx - tw * 0.4, ty + s * 0.25); x.quadraticCurveTo(cx, ty + s * 0.05, cx + tw * 0.4, ty + s * 0.25); x.stroke();
+  x.strokeStyle = "#ffd54a"; x.lineWidth = 6; x.beginPath(); x.moveTo(cx - tw * 0.45, ty + s * 0.72); x.lineTo(cx + tw * 0.42, ty + s * 0.72); x.quadraticCurveTo(cx + tw * 0.55, ty + s * 0.72, cx + tw * 0.52, ty + s * 0.55); x.stroke();
+  // les « Z » quand il dort
+  if (!CHA.reveille && temps - CHA.dernier > 0.8) { CHA.zz += dt; for (let i = 0; i < 3; i++) { const a = (CHA.zz * 0.5 + i / 3) % 1; x.globalAlpha = 1 - a; x.fillStyle = "#ffffff"; x.font = "bold " + (16 + a * 22) + "px system-ui,sans-serif"; x.fillText("Z", cx + s * 0.35 + a * 40, cy - s * 0.5 - a * 80); } x.globalAlpha = 1; }
+  // le bonnet qui s'envole
+  if (CHA.bonnet) { const b = CHA.bonnet; b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 300 * dt; b.r += dt * 6; if (b.y < H + 100) bonnetSeul(b.x, b.y, s, b.r); }
+  // la barre de rire
+  if (joue && !CHA.reveille) { const bw = Math.min(W * 0.7, 300), bx = W / 2 - bw / 2, by = H * 0.2; x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.roundRect(bx - 4, by - 4, bw + 8, 26, 13); x.fill(); x.fillStyle = "#ff80ab"; x.beginPath(); x.roundRect(bx, by, bw * Math.min(1, CHA.rire), 18, 9); x.fill(); }
+  if (!CHA.reveille) CHA.rire = Math.max(0, CHA.rire - dt * 0.03);
+}
+let dernierHo = 0;
+async function chatouiller(px, py) {
+  if (CHA.reveille) return;
+  const s = Math.min(W * 0.5, 210); if (Math.abs(px - W * 0.5) > s * 0.8 || Math.abs(py - H * 0.5) > s * 1.1) return;   // il faut toucher le Père Noël
+  CHA.rire += 0.06; CHA.dernier = temps; Fete.eclat(px, py, 6, ["#ff80ab", "#ffffff", "#ffd54a"]);
+  [660, 880].forEach((f, i) => Son.note(f + CHA.rire * 300, 0.12, i * 0.06, "sine", 0.05));
+  if (CHA.rire > 0.5 && !CHA.bonnet) { CHA.bonnet = { x: W * 0.5, y: H * 0.5 - s * 0.45, vx: 120, vy: -380, r: 0, t: 0 }; Son.magie(); }
+  if (temps - dernierHo > 2.5 && !Son.occupe(0)) { dernierHo = temps; Son.dire("pn_hohoho"); }
+  if (CHA.rire >= 1) { CHA.reveille = true; consigne(""); Fete.pluie(1500); await pause(400); await Son.dire("pn_reveille"); await pause(500); defiSuivant(); }
+}
+
+/* ---------- défi 3 : le Père Noël a faim ---------- */
+const FA = { donnes: 0, BUT: 6, plats: [], mache: 0, grimace: 0, carottes: 0 };
+function nouveauxPlats() {
+  const kinds = ["biscuit", "lait", "biscuit", "lait", "biscuit", "carotte"];
+  for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  FA.plats = kinds.map((k, i) => ({ k, i, x: 0, y: 0, mange: false }));
+  placerPlats();
+}
+function placerPlats() { const restants = FA.plats.filter(p => !p.mange); restants.forEach((p, i) => { if (p === tenu) return; p.x = W * (i + 1) / (restants.length + 1); p.y = H - Math.max(110, H * 0.16); }); }
+function dessinPlat(p) {
+  const s = Math.min(W * 0.13, 56);
+  x.save(); x.translate(p.x, p.y);
+  if (p.k === "biscuit") { x.fillStyle = "#c98b4a"; x.beginPath(); x.arc(0, 0, s * 0.5, 0, 7); x.fill(); x.fillStyle = "#5d3a1e"; [[-0.2, -0.15], [0.18, -0.05], [-0.05, 0.2], [0.15, 0.22], [-0.25, 0.12]].forEach(([a, b]) => { x.beginPath(); x.arc(a * s, b * s, s * 0.06, 0, 7); x.fill(); }); }
+  else if (p.k === "lait") { x.fillStyle = "rgba(255,255,255,.95)"; x.beginPath(); x.moveTo(-s * 0.3, -s * 0.5); x.lineTo(s * 0.3, -s * 0.5); x.lineTo(s * 0.24, s * 0.5); x.lineTo(-s * 0.24, s * 0.5); x.closePath(); x.fill(); x.strokeStyle = "#90a4ae"; x.lineWidth = 2; x.stroke(); x.fillStyle = "#e3f2fd"; x.fillRect(-s * 0.28, -s * 0.5, s * 0.56, s * 0.15); }
+  else { x.rotate(-0.6); x.fillStyle = "#fb8c00"; x.beginPath(); x.moveTo(-s * 0.12, -s * 0.4); x.lineTo(s * 0.12, -s * 0.4); x.lineTo(0, s * 0.55); x.closePath(); x.fill(); x.strokeStyle = "#e65100"; x.lineWidth = 2; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(-s * 0.08, -s * 0.2 + i * s * 0.2); x.lineTo(s * 0.02, -s * 0.18 + i * s * 0.2); x.stroke(); } x.fillStyle = "#43a047"; x.beginPath(); x.ellipse(-s * 0.06, -s * 0.5, s * 0.06, s * 0.16, -0.4, 0, 7); x.ellipse(s * 0.06, -s * 0.5, s * 0.06, s * 0.16, 0.4, 0, 7); x.fill(); }
+  x.restore();
+}
+function bouche() { const s = Math.min(W * 0.5, 210); return { x: W * 0.5, y: H * 0.43 + s * 0.06, s }; }
+function dessinFaim(dt) {
+  ciel(dt, "#4a3a8c");
+  const s = Math.min(W * 0.5, 210), cx = W * 0.5, cy = H * 0.43;
+  FA.mache = Math.max(0, FA.mache - dt); FA.grimace = Math.max(0, FA.grimace - dt);
+  pereNoel(cx, cy, s, { corps: true, yeux: FA.grimace > 0 ? "fermes" : FA.mache > 0 ? "rire" : "ouverts", bouche: FA.grimace > 0 ? "grimace" : FA.mache > 0 ? (Math.sin(temps * 18) > 0 ? "rire" : "o") : "ouverte" });
+  // la table et l'assiette
+  x.fillStyle = "#6d4c41"; x.fillRect(0, H - Math.max(160, H * 0.22), W, Math.max(160, H * 0.22));
+  x.fillStyle = "#8d6e63"; x.fillRect(0, H - Math.max(160, H * 0.22), W, 10);
+  for (const p of FA.plats) if (!p.mange && p !== tenu) dessinPlat(p);
+  if (tenu) dessinPlat(tenu);
+  // les biscuits déjà mangés
+  const bw = Math.min(W * 0.7, 300), bx = W / 2 - bw / 2, by = Math.max(62, H * 0.09); x.fillStyle = "rgba(0,0,0,.35)"; x.beginPath(); x.roundRect(bx - 4, by - 4, bw + 8, 26, 13); x.fill(); x.fillStyle = "#ffd54a"; x.beginPath(); x.roundRect(bx, by, bw * Math.min(1, FA.donnes / FA.BUT), 18, 9); x.fill();
+}
+function lacherPlat(p) {
+  const b = bouche();
+  if (Math.hypot(p.x - b.x, p.y - b.y) < b.s * 0.32) {
+    p.mange = true;
+    if (p.k === "carotte") { FA.grimace = 1.6; FA.carottes++; Son.rate(); Son.dire("pn_beurk"); p.mange = false; p.k = unDe(["biscuit", "lait"]); }   // il la recrache, elle redevient un biscuit ou du lait
+    else { FA.donnes++; FA.mache = 1.2; Son.pouf(); Fete.eclat(b.x, b.y, 12); if (FA.donnes < FA.BUT) Son.dire(FA.donnes % 2 ? "pn_miam" : unDe(["bravo", "super"])); }
+    if (FA.plats.every(q => q.mange)) nouveauxPlats();
+    if (FA.donnes >= FA.BUT) { finDefis(); return; }
+  }
+  placerPlats();
+}
+
+/* ---------- la suite des défis ---------- */
+async function defiSuivant() {
+  defi++; majCompteur();
+  if (defi >= DEFIS.length) return finDefis();
+  const d = DEFIS[defi];
+  if (d === "cheminee") { consigne("👆 Tape vite pour le tirer !"); await Son.dire("pn_cheminee"); }
+  if (d === "chatouille") { consigne("👆 Chatouille le Père Noël !"); await Son.dire("pn_dort"); }
+  if (d === "faim") { nouveauxPlats(); consigne("👆 Glisse-lui des biscuits et du lait"); await Son.dire("pn_faim"); }
+}
+async function finDefis() {
+  if (fini) return; fini = true; defi = DEFIS.length; majCompteur(); consigne("");
+  Son.arreterMusique(); await Son.dire("pn_merci"); await pause(300);
+  await victoire({ phrase: "bravo", emoji: "🎅" });
+}
+
+/* ---------- les touches ---------- */
+c.addEventListener("pointerdown", e => {
+  if (!joue || fini) return;
+  const d = DEFIS[defi];
+  if (d === "cheminee") tapeCheminee();
+  else if (d === "chatouille") chatouiller(e.clientX, e.clientY);
+  else if (d === "faim") {
+    let mieux = null, d0 = 1e9; for (const p of FA.plats) if (!p.mange) { const dd = Math.hypot(p.x - e.clientX, p.y - e.clientY); if (dd < d0) { d0 = dd; mieux = p; } }
+    if (mieux && d0 < 70) { tenu = mieux; tenu.dx = tenu.x - e.clientX; tenu.dy = tenu.y - e.clientY; }
+  }
+});
+c.addEventListener("pointermove", e => { if (tenu) { tenu.x = e.clientX + tenu.dx; tenu.y = e.clientY + tenu.dy; } else if (joue && DEFIS[defi] === "chatouille" && e.buttons) { if (Math.random() < 0.25) chatouiller(e.clientX, e.clientY); } });
+addEventListener("pointerup", () => { if (tenu) { const p = tenu; tenu = null; lacherPlat(p); } });
+
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  const d = DEFIS[Math.max(0, Math.min(defi, DEFIS.length - 1))];
+  if (d === "cheminee") dessinCheminee(dt); else if (d === "chatouille") dessinChatouille(dt); else dessinFaim(dt);
+  requestAnimationFrame(boucle);
+}
+taille(); addEventListener("resize", () => { taille(); placerPlats(); }); requestAnimationFrame(boucle); majCompteur();
+accueil({
+  titre: "Le défi du Père Noël", emoji: "🎅",
+  texte: "Aide le Père Noël à se préparer pour Noël : trois petits défis !",
+  demarrer: async () => { Son.musique(); await Son.dire("pn_defi"); joue = true; defiSuivant(); }
+});
+</script>
+</body>
+</html>
