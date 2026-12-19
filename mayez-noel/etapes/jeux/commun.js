@@ -12,16 +12,22 @@ const Son = {
         this.musiqueGain = this.ctx.createGain(); this.musiqueGain.gain.value = 0.0; this.musiqueGain.connect(this.maitre);
       }
       this.ctx.resume();
+      // les voix sont décodées tout de suite, pendant l'écran d'accueil : plus de petit silence avant la première phrase
+      for (const k in this.fichiers) this.tampon(k);
       const s = this.ctx.createBufferSource(); s.buffer = this.ctx.createBuffer(1, 1, 22050); s.connect(this.ctx.destination); s.start(0);
     } catch (e) {}
   },
-  charger(noms) { for (const k of noms) if (!this.fichiers[k]) this.fichiers[k] = fetch("../voix/jeux/" + k + ".mp3").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); },
+  charger(noms) { for (const k of noms) if (!this.fichiers[k]) { this.fichiers[k] = fetch("../voix/jeux/" + k + ".mp3").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); if (this.ctx) this.tampon(k); } },
   async tampon(k) {
     if (this.tampons[k]) return this.tampons[k];
     if (!this.fichiers[k]) this.charger([k]);
-    const ab = await this.fichiers[k]; if (!ab || !this.ctx) return null;
-    this.tampons[k] = await new Promise((ok, ko) => this.ctx.decodeAudioData(ab.slice(0), ok, ko)).catch(() => null);
-    return this.tampons[k];
+    if (!this.decodage) this.decodage = {};
+    if (!this.decodage[k]) this.decodage[k] = (async () => {   // un seul décodage par voix, même si on la demande deux fois
+      const ab = await this.fichiers[k]; if (!ab || !this.ctx) { delete this.decodage[k]; return null; }
+      this.tampons[k] = await new Promise((ok, ko) => this.ctx.decodeAudioData(ab.slice(0), ok, ko)).catch(() => null);
+      return this.tampons[k];
+    })();
+    return this.decodage[k];
   },
   // dit une phrase ; la musique baisse pendant qu'elle parle
   async dire(k, { couper = true } = {}) {
