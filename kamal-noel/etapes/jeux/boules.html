@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#7fa7e0">
+<title>Kamal à Noël · la bataille de boules de neige</title>
+<link rel="stylesheet" href="commun.css">
+<style>#scene{position:fixed; inset:0; width:100%; height:100%; display:block}</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="compteur" id="compteur"></div>
+<script src="commun.js"></script>
+<script>
+"use strict";
+versionJeu("v7");
+const TOTAL = 30;
+const NOMBRES30 = Array.from({ length: 30 }, (_, i) => "n" + (i + 1));
+Son.charger(["boules_intro", "boules_fin", "boules_rate", "pn_vise", "pn_arrive", ...NOMBRES30]);
+const c = $("scene"), x = c.getContext("2d");
+let W = 0, H = 0, R = 1;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); }
+taille(); addEventListener("resize", taille);
+
+/* ---------- décor : fin d'après-midi d'hiver, maisons, sapins, buttes de neige ---------- */
+const flocons = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.2, v: 0.025 + Math.random() * 0.05, o: Math.random() * 6 }));
+const maisons = [[0.08, 0.2, "#c0504d"], [0.32, 0.24, "#4f7cbf"], [0.62, 0.21, "#6a9a52"], [0.86, 0.2, "#b07a3a"]];
+function sapinDecor(px, py, h, col) {
+  x.fillStyle = col;
+  for (let i = 0; i < 3; i++) { const w = h * (0.55 - i * 0.12), yy = py - h * (0.25 + i * 0.25); x.beginPath(); x.moveTo(px, yy - h * 0.3); x.lineTo(px - w, yy + h * 0.12); x.lineTo(px + w, yy + h * 0.12); x.fill(); }
+  x.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 3; i++) { const w = h * (0.55 - i * 0.12), yy = py - h * (0.25 + i * 0.25); x.beginPath(); x.moveTo(px, yy - h * 0.3); x.lineTo(px - w * 0.35, yy - h * 0.12); x.lineTo(px + w * 0.35, yy - h * 0.12); x.fill(); }
+}
+function maison(px, larg, col, t) {
+  const sol = H * 0.5, w = W * larg, h = w * 0.62;
+  x.fillStyle = col; x.fillRect(px * W - w / 2, sol - h, w, h);
+  x.fillStyle = "#f7fbff"; x.beginPath(); x.moveTo(px * W - w * 0.62, sol - h + 2); x.lineTo(px * W, sol - h - w * 0.42); x.lineTo(px * W + w * 0.62, sol - h + 2); x.closePath(); x.fill();
+  x.fillStyle = "#5d4037"; x.fillRect(px * W + w * 0.2, sol - h - w * 0.35, w * 0.1, w * 0.22);
+  // fenêtres allumées
+  const lum = 0.75 + 0.25 * Math.sin(t * 2 + px * 10);
+  x.fillStyle = `rgba(255,214,110,${lum})`; x.fillRect(px * W - w * 0.32, sol - h * 0.72, w * 0.22, w * 0.18); x.fillRect(px * W + w * 0.1, sol - h * 0.72, w * 0.22, w * 0.18);
+  x.fillStyle = "#4e342e"; x.fillRect(px * W - w * 0.08, sol - h * 0.42, w * 0.16, h * 0.42);
+}
+function decor(t, dt) {
+  Fond.dessiner(x, "ciel", x => {
+    const ciel = x.createLinearGradient(0, 0, 0, H * 0.55);
+    ciel.addColorStop(0, "#5b7fd1"); ciel.addColorStop(0.6, "#a7c0ee"); ciel.addColorStop(1, "#f6d7c3");
+    x.fillStyle = ciel; x.fillRect(0, 0, W, H);
+    // soleil couchant doux
+    const sx = W * 0.2, sy = H * 0.42, g = x.createRadialGradient(sx, sy, 0, sx, sy, W * 0.5); g.addColorStop(0, "rgba(255,226,170,.8)"); g.addColorStop(1, "rgba(255,226,170,0)");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // colline du fond
+    x.fillStyle = "#e6eefc"; x.beginPath(); x.moveTo(0, H * 0.52); for (let i = 0; i <= 20; i++) x.lineTo(i / 20 * W, H * 0.5 - Math.sin(i / 20 * 6 + 1) * H * 0.015); x.lineTo(W, H); x.lineTo(0, H); x.fill();
+  });
+  // maisons et sapins
+  for (const [px, l, col] of maisons) maison(px, l * 0.55, col, t);
+  [0.2, 0.47, 0.74, 0.97].forEach((u, i) => sapinDecor(u * W, H * 0.52, H * (0.1 + (i % 2) * 0.03), "#2f6b46"));
+  // champ de neige
+  if (!decor.sol || decor.solH !== H) { decor.sol = x.createLinearGradient(0, H * 0.5, 0, H); decor.sol.addColorStop(0, "#f4f8ff"); decor.sol.addColorStop(1, "#d3e0f7"); decor.solH = H; }
+  x.fillStyle = decor.sol; x.fillRect(0, H * 0.52, W, H);
+}
+// les buttes derrière lesquelles se cachent les bonshommes
+const TROUS = [[0.22, 0.63], [0.75, 0.61], [0.5, 0.71], [0.2, 0.83], [0.8, 0.82]];
+function butte(px, py, w) {
+  const g = x.createRadialGradient(px - w * 0.2, py - w * 0.25, w * 0.05, px, py, w);
+  g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#c5d5f2");
+  x.fillStyle = g; x.beginPath(); x.ellipse(px, py, w * 0.62, w * 0.24, 0, Math.PI, 0); x.fill();
+  x.fillStyle = "rgba(120,150,210,.25)"; x.beginPath(); x.ellipse(px, py + 2, w * 0.62, w * 0.06, 0, 0, Math.PI); x.fill();
+}
+
+/* ---------- les bonshommes de neige ---------- */
+const ECHARPES = ["#e53935", "#1e88e5", "#43a047", "#8e24aa", "#fb8c00"];
+function bonhomme(px, py, s, o) {
+  x.save(); x.translate(px, py); x.rotate(o.penche);
+  const corps = (r, yy) => { const g = x.createRadialGradient(-r * 0.35, yy - r * 0.35, r * 0.1, 0, yy, r); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#cfdcf5"); x.fillStyle = g; x.beginPath(); x.arc(0, yy, r, 0, 7); x.fill(); };
+  corps(s * 0.5, -s * 0.45); corps(s * 0.36, -s * 1.15);
+  // boutons
+  x.fillStyle = "#37474f"; [-0.6, -0.4].forEach(k => { x.beginPath(); x.arc(0, s * k, s * 0.045, 0, 7); x.fill(); });
+  // écharpe
+  x.fillStyle = o.echarpe; x.beginPath(); x.ellipse(0, -s * 0.85, s * 0.33, s * 0.08, 0, 0, 7); x.fill(); x.fillRect(s * 0.1, -s * 0.85, s * 0.11, s * 0.32);
+  // yeux, bouche, nez carotte
+  x.fillStyle = "#263238"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.12, -s * 1.22, s * 0.04, 0, 7); x.fill(); });
+  if (o.etat === "touche") { x.beginPath(); x.arc(0, -s * 1.02, s * 0.07, 0, 7); x.fill(); }
+  else { x.beginPath(); x.arc(0, -s * 1.08, s * 0.12, 0.25, Math.PI - 0.25); x.strokeStyle = "#263238"; x.lineWidth = s * 0.025; x.stroke(); }
+  x.fillStyle = "#ff8f00"; x.beginPath(); x.moveTo(0, -s * 1.16); x.lineTo(s * 0.26, -s * 1.12); x.lineTo(0, -s * 1.09); x.fill();
+  // bras en branche qui saluent
+  x.strokeStyle = "#6d4c41"; x.lineWidth = s * 0.035; x.lineCap = "round";
+  const sal = Math.sin(o.age * 9) * 0.35;
+  x.beginPath(); x.moveTo(-s * 0.32, -s * 0.8); x.lineTo(-s * 0.72, -s * 1.05 + sal * s * 0.2); x.stroke();
+  x.beginPath(); x.moveTo(s * 0.32, -s * 0.8); x.lineTo(s * 0.7, -s * 0.6); x.stroke();
+  // chapeau (il s'envole quand on le touche)
+  x.save(); x.translate(o.chapeau.x * s, -s * 1.42 + o.chapeau.y * s); x.rotate(o.chapeau.r);
+  x.fillStyle = "#212121"; x.fillRect(-s * 0.3, 0, s * 0.6, s * 0.07); x.fillRect(-s * 0.19, -s * 0.32, s * 0.38, s * 0.33);
+  x.fillStyle = o.echarpe; x.fillRect(-s * 0.19, -s * 0.06, s * 0.38, s * 0.06);
+  x.restore();
+  x.restore();
+}
+
+/* ---------- le Père Noël qui se promène (à ne pas viser) ---------- */
+function vieilleDame(px, py, s, o) {   // (le nom est resté : c'était la vieille dame avant)
+  x.save(); x.translate(px, py);
+  const fache = o.etat === "touche";
+  // manteau rouge, bordure blanche, ceinture noire à boucle dorée
+  const g = x.createLinearGradient(-s * 0.45, 0, s * 0.45, 0); g.addColorStop(0, "#b71c1c"); g.addColorStop(0.5, "#e53935"); g.addColorStop(1, "#b71c1c");
+  x.fillStyle = g; x.beginPath(); x.moveTo(-s * 0.48, 0); x.quadraticCurveTo(-s * 0.5, -s * 0.72, -s * 0.24, -s * 0.86); x.lineTo(s * 0.24, -s * 0.86); x.quadraticCurveTo(s * 0.5, -s * 0.72, s * 0.48, 0); x.closePath(); x.fill();
+  x.fillStyle = "#ffffff"; x.fillRect(-s * 0.06, -s * 0.84, s * 0.12, s * 0.84); x.beginPath(); x.ellipse(0, -s * 0.02, s * 0.5, s * 0.07, 0, 0, 7); x.fill();
+  x.fillStyle = "#212121"; x.fillRect(-s * 0.47, -s * 0.38, s * 0.94, s * 0.1);
+  x.strokeStyle = "#ffd54a"; x.lineWidth = s * 0.025; x.strokeRect(-s * 0.08, -s * 0.385, s * 0.16, s * 0.11);
+  // bras : sac de cadeaux, ou le doigt qui dit « non non »
+  x.strokeStyle = "#d32f2f"; x.lineWidth = s * 0.11; x.lineCap = "round";
+  x.beginPath(); x.moveTo(-s * 0.32, -s * 0.72); x.lineTo(-s * 0.48, -s * 0.44); x.stroke();
+  x.fillStyle = "#8d6e63"; x.beginPath(); x.ellipse(-s * 0.56, -s * 0.36, s * 0.18, s * 0.2, -0.3, 0, 7); x.fill();
+  x.fillStyle = "#e53935"; x.fillRect(-s * 0.62, -s * 0.6, s * 0.1, s * 0.08); x.fillStyle = "#1e88e5"; x.fillRect(-s * 0.52, -s * 0.62, s * 0.08, s * 0.08);
+  x.fillStyle = "#ffffff"; x.beginPath(); x.arc(-s * 0.48, -s * 0.44, s * 0.06, 0, 7); x.fill();
+  x.strokeStyle = "#d32f2f"; x.lineWidth = s * 0.11;
+  if (fache) { const d = Math.sin(o.age * 14) * 0.25; x.save(); x.translate(s * 0.32, -s * 0.72); x.rotate(-1.4 + d); x.beginPath(); x.moveTo(0, 0); x.lineTo(s * 0.3, 0); x.stroke(); x.fillStyle = "#ffffff"; x.beginPath(); x.arc(s * 0.36, 0, s * 0.06, 0, 7); x.fill(); x.fillRect(s * 0.38, -s * 0.018, s * 0.1, s * 0.036); x.restore(); }
+  else { x.beginPath(); x.moveTo(s * 0.32, -s * 0.72); x.lineTo(s * 0.46, -s * 0.44); x.stroke(); x.fillStyle = "#ffffff"; x.beginPath(); x.arc(s * 0.47, -s * 0.4, s * 0.06, 0, 7); x.fill(); }
+  // tête : visage, grande barbe blanche, moustache, nez rouge
+  x.fillStyle = "#f5d0b5"; x.beginPath(); x.arc(0, -s * 1.1, s * 0.22, 0, 7); x.fill();
+  x.fillStyle = "#ffffff"; x.beginPath(); x.moveTo(-s * 0.25, -s * 1.08); x.quadraticCurveTo(-s * 0.28, -s * 0.7, 0, -s * 0.66); x.quadraticCurveTo(s * 0.28, -s * 0.7, s * 0.25, -s * 1.08); x.quadraticCurveTo(0, -s * 0.92, -s * 0.25, -s * 1.08); x.fill();
+  x.beginPath(); x.ellipse(-s * 0.08, -s * 1.0, s * 0.1, s * 0.045, 0.2, 0, 7); x.ellipse(s * 0.08, -s * 1.0, s * 0.1, s * 0.045, -0.2, 0, 7); x.fill();
+  x.fillStyle = "#ef9a9a"; x.beginPath(); x.arc(0, -s * 1.05, s * 0.045, 0, 7); x.fill();
+  x.fillStyle = "rgba(255,120,120,.45)"; x.beginPath(); x.arc(-s * 0.14, -s * 1.06, s * 0.04, 0, 7); x.arc(s * 0.14, -s * 1.06, s * 0.04, 0, 7); x.fill();
+  x.fillStyle = "#3e2723"; x.strokeStyle = "#3e2723"; x.lineWidth = s * 0.02;
+  if (fache) { x.beginPath(); x.arc(-s * 0.08, -s * 1.13, s * 0.025, 0, 7); x.arc(s * 0.08, -s * 1.13, s * 0.025, 0, 7); x.fill(); x.beginPath(); x.moveTo(-s * 0.14, -s * 1.22); x.lineTo(-s * 0.03, -s * 1.19); x.moveTo(s * 0.14, -s * 1.22); x.lineTo(s * 0.03, -s * 1.19); x.stroke(); x.fillStyle = "#5d1a1a"; x.beginPath(); x.ellipse(0, -s * 0.93, s * 0.05, s * 0.04, 0, 0, 7); x.fill(); }
+  else { x.beginPath(); x.arc(-s * 0.08, -s * 1.13, s * 0.03, Math.PI + 0.3, -0.3); x.stroke(); x.beginPath(); x.arc(s * 0.08, -s * 1.13, s * 0.03, Math.PI + 0.3, -0.3); x.stroke(); }
+  // bonnet rouge à pompon
+  x.fillStyle = "#e53935"; x.beginPath(); x.moveTo(-s * 0.23, -s * 1.2); x.quadraticCurveTo(-s * 0.05, -s * 1.62, s * 0.34, -s * 1.5); x.quadraticCurveTo(s * 0.2, -s * 1.34, s * 0.23, -s * 1.2); x.fill();
+  x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(0, -s * 1.2, s * 0.26, s * 0.065, 0, 0, 7); x.fill(); x.beginPath(); x.arc(s * 0.35, -s * 1.5, s * 0.07, 0, 7); x.fill();
+  // neige sur lui quand il a été visé
+  if (fache) { x.fillStyle = "rgba(255,255,255,.95)"; [[-0.1, -1.32, 0.08], [0.06, -1.36, 0.07], [0.18, -1.28, 0.06], [-0.25, -0.86, 0.07]].forEach(([a, b, r]) => { x.beginPath(); x.arc(s * a, s * b, s * r, 0, 7); x.fill(); }); }
+  x.restore();
+}
+/* ---------- le jeu ---------- */
+let derniereDame = -99, dameAnnoncee = false, damesVues = new Set();
+let bons = [], boules = [], taches = [], touches = 0, joue = false, fini = false, prochain = 0, rates = 0, temps = 0, avant = performance.now();
+// 30 bonshommes : une barre qui se remplit, avec le nombre
+function majCompteur() { $("compteur").innerHTML = '<span class="plein" style="font-size:24px">⛄</span><b style="font:bold 22px system-ui;min-width:70px;text-align:center;align-self:center">' + touches + ' / ' + TOTAL + '</b><i style="align-self:center;display:block;width:110px;height:12px;border-radius:6px;background:rgba(255,255,255,.35);overflow:hidden"><i style="display:block;height:100%;width:' + (touches / TOTAL * 100) + '%;background:#ffd54a;transition:width .3s"></i></i>'; }
+majCompteur();
+function nouveau() {
+  const libres = TROUS.map((t, i) => i).filter(i => !bons.some(b => b.trou === i));
+  if (!libres.length) return;
+  const i = unDe(libres);
+  // le Père Noël passe à coup sûr quand il a 3, 6 et 8 points (une fois pour chacun)
+  const palier = [4, 9, 14, 19, 24, 28].find(k => touches >= k && !damesVues.has(k));
+  const dame = palier != null && !bons.some(b => b.dame);
+  if (dame) { damesVues.add(palier); derniereDame = temps; if (!dameAnnoncee) { dameAnnoncee = true; Son.dire("pn_arrive"); } }
+  bons.push({ trou: i, monte: 0, age: 0, vie: dame ? hasard(3.2, 4) : hasard(2.6, 3.6) * (1 - touches / TOTAL * 0.4), etat: "sort", dame, echarpe: unDe(ECHARPES), penche: 0, chapeau: { x: 0, y: 0, r: 0, vx: 0, vy: 0 } });
+}
+function position(b) { const [u, v] = TROUS[b.trou], s = Math.min(W * 0.2, H * 0.13) * (0.75 + v * 0.45); return { px: u * W, py: v * H, s }; }
+
+c.addEventListener("pointerdown", e => {
+  if (!joue || fini) return;
+  const tx = e.clientX, ty = e.clientY;
+  boules.push({ x0: W / 2, y0: H + 20, x1: tx, y1: ty, t: 0, d: 0.38 });
+  Son.note(700, 0.08, 0, "triangle", 0.05); Son.note(500, 0.1, 0.03, "sine", 0.04);
+});
+function impact(b) {
+  const cible = bons.filter(o => o.etat !== "touche" && o.monte > 0.45).find(o => { const { px, py, s } = position(o), top = py - s * 1.6 * o.monte; return Math.abs(b.x1 - px) < s * 0.65 && b.y1 > top - s * 0.25 && b.y1 < py + s * 0.1; });
+  if (!cible) {
+    taches.push({ x: b.x1, y: b.y1, age: 0 }); Son.rate(); rates++;
+    if (rates % 3 === 0) Son.dire("boules_rate");
+    return;
+  }
+  if (cible.dame) {
+    cible.etat = "touche"; cible.age = 0; cible.vie = 2.2;
+    touches = Math.max(0, touches - 1); majCompteur();
+    Fete.eclat(b.x1, b.y1, 20, ["#ffffff", "#e3f2fd"]); Son.pouf(); Son.rate();
+    Son.dire("pn_vise"); return;
+  }
+  cible.etat = "touche"; cible.age = 0; cible.chapeau.vx = hasard(-1.2, 1.2); cible.chapeau.vy = -3.2; touches++; majCompteur();
+  Fete.eclat(b.x1, b.y1, 30, ["#ffffff", "#e3f2fd", "#bbdefb", "#ffd54a"]); Son.pouf(); Son.clochette(touches);
+  if (touches >= TOTAL) { fini = true; Son.arreterMusique(); Son.dire(NOMBRES30[touches - 1]).then(() => pause(400)).then(() => victoire({ phrase: "boules_fin", emoji: "⛄" })); }
+  else Son.dire(NOMBRES30[touches - 1]);
+}
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  decor(temps, dt);
+  if (joue && !fini && temps > prochain && !Son.occupe(700) && bons.filter(b => b.etat !== "touche").length < (touches >= 15 ? 3 : 2)) { prochain = temps + hasard(0.7, 1.4) * (1 - touches / TOTAL * 0.35); nouveau(); }
+  // de loin à près : les buttes du fond d'abord
+  const ordre = TROUS.map((t, i) => i).sort((a, b) => TROUS[a][1] - TROUS[b][1]);
+  for (const i of ordre) {
+    const [u, v] = TROUS[i], s = Math.min(W * 0.2, H * 0.13) * (0.75 + v * 0.45);
+    const b = bons.find(o => o.trou === i);
+    if (b) {
+      b.age += dt;
+      if (b.etat === "sort") { b.monte = Math.min(1, b.monte + dt * 3); if (b.age > b.vie) b.etat = "rentre"; }
+      else if (b.etat === "rentre") { b.monte -= dt * 3; }
+      else if (b.dame) { if (b.age > b.vie) b.monte -= dt * 2; }
+      else { b.penche += dt * 3; b.monte -= dt * 1.4; b.chapeau.x += b.chapeau.vx * dt; b.chapeau.vy += 9 * dt; b.chapeau.y += b.chapeau.vy * dt; b.chapeau.r += b.chapeau.vx * dt * 3; }
+      if (b.monte <= 0 && b.etat !== "sort" && !(b.dame && b.etat === "touche" && b.age <= b.vie)) bons.splice(bons.indexOf(b), 1);
+      else {
+        x.save(); x.beginPath(); x.rect(0, 0, W, v * H); x.clip();   // il sort de derrière la butte
+        const yy = v * H + s * 1.6 * (1 - Math.max(0, Math.min(1, b.monte)));
+        if (b.dame) vieilleDame(u * W, yy + s * 0.05, s, b); else bonhomme(u * W, yy, s, b);
+        x.restore();
+      }
+    }
+    butte(u * W, v * H + 2, s * 1.5);
+  }
+  // boules de neige en vol (en arc)
+  for (let i = boules.length - 1; i >= 0; i--) {
+    const b = boules[i]; b.t += dt / b.d; const k = Math.min(1, b.t);
+    const px = b.x0 + (b.x1 - b.x0) * k, py = b.y0 + (b.y1 - b.y0) * k - Math.sin(k * Math.PI) * H * 0.12, r = 22 * (1 - k * 0.55);
+    const g = x.createRadialGradient(px - r * 0.3, py - r * 0.3, r * 0.1, px, py, r); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#c7d6f0");
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
+    if (k >= 1) { boules.splice(i, 1); impact(b); }
+  }
+  // traces de neige ratées
+  for (let i = taches.length - 1; i >= 0; i--) { const t = taches[i]; t.age += dt; if (t.age > 1) { taches.splice(i, 1); continue; } x.globalAlpha = 1 - t.age; x.fillStyle = "#ffffff"; for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28; x.beginPath(); x.arc(t.x + Math.cos(a) * 12, t.y + Math.sin(a) * 9, 6, 0, 7); x.fill(); } x.beginPath(); x.arc(t.x, t.y, 11, 0, 7); x.fill(); x.globalAlpha = 1; }
+  // neige qui tombe
+  x.fillStyle = "rgba(255,255,255,.85)";
+  for (const f of flocons) { f.y += f.v * dt; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } x.beginPath(); x.arc((f.x + Math.sin(temps * 0.7 + f.o) * 0.015) * W, f.y * H, f.r, 0, 7); x.fill(); }
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+accueil({
+  titre: "La bataille de boules de neige", emoji: "⛄",
+  texte: "Les bonshommes de neige sortent de derrière les buttes. Touche-les vite pour leur lancer une boule de neige ! Attention, ne vise pas le Père Noël.",
+  demarrer: async () => { Son.musique(); await Son.dire("boules_intro"); await pause(500); joue = true; prochain = temps + 0.8; }
+});
+</script>
+</body>
+</html>

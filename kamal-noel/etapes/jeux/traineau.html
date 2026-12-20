@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a1440">
+<title>Kamal à Noël · le traîneau du Père Noël</title>
+<link rel="stylesheet" href="commun.css">
+<style>#scene{position:fixed; inset:0; width:100%; height:100%; display:block}</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="compteur" id="compteur"></div>
+<div id="etat" style="display:none;position:fixed;z-index:9;left:6px;right:6px;bottom:max(4px,env(safe-area-inset-bottom));font:10px/1.3 ui-monospace,Menlo,monospace;color:rgba(30,40,90,.6);text-align:center;pointer-events:none"></div>
+<script src="commun.js"></script>
+<script>
+"use strict";
+versionJeu("v7");
+if (/[?&]essai/.test(location.search)) document.getElementById("etat").style.display = "block";
+/* Le traîneau du Père Noël glisse sur la neige (on le voit de derrière). Il laisse deux traces.
+   Les cadeaux sont posés sur la neige devant lui : il passe dessus, le cadeau saute dans le traîneau et s'empile.
+   Tout est dessiné en formes : l'iPhone ne dessine pas les emojis dans une toile. */
+const TOTAL = 10;
+Son.charger(["traineau_intro", "traineau_fin", "lutin_pris", "lutin_pris2", "lutins_arrivent", ...NOMBRES]);
+const c = $("scene"), x = c.getContext("2d");
+let W = 0, H = 0, R = 1, HZ = 0, SY = 0;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); HZ = H * 0.3; SY = H * 0.78; }
+taille(); addEventListener("resize", taille);
+
+/* ---------- perspective : une profondeur d (0 = l'horizon, 1 = le traîneau, plus = derrière lui, vers nous) ---------- */
+const ecranY = d => HZ + (SY - HZ) * Math.pow(Math.max(0, d), 1.6);
+const echelle = d => 0.18 + 0.82 * Math.pow(Math.max(0, d), 1.6);
+const ecranX = (voie, d) => W / 2 + voie * W * 0.46 * echelle(d);
+
+/* ---------- décor ---------- */
+const etoiles = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random() * 0.26, r: 0.4 + Math.random() * 1.2, p: Math.random() * 6, v: 1 + Math.random() * 2 }));
+const flocons = Array.from({ length: 80 }, () => ({ x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2.2, v: 0.04 + Math.random() * 0.06, o: Math.random() * 6 }));
+let sapins = [], paillettes = [];
+for (let i = 0; i < 14; i++) sapins.push({ cote: i % 2 ? 1 : -1, voie: 1.25 + Math.random() * 0.6, d: i / 14 * 1.45, h: 0.8 + Math.random() * 0.5 });
+for (let i = 0; i < 40; i++) paillettes.push({ voie: (Math.random() * 2 - 1) * 1.3, d: Math.random() * 1.3, p: Math.random() * 6 });
+function sapinNeige(px, py, s) {
+  x.fillStyle = "rgba(20,40,90,.18)"; x.beginPath(); x.ellipse(px, py, s * 0.45, s * 0.1, 0, 0, 7); x.fill();
+  x.fillStyle = "#5d4037"; x.fillRect(px - s * 0.06, py - s * 0.18, s * 0.12, s * 0.18);
+  for (let i = 0; i < 3; i++) {
+    const w = s * (0.48 - i * 0.12), yy = py - s * (0.15 + i * 0.28), hh = s * 0.42;
+    x.fillStyle = i % 2 ? "#2e7d4f" : "#245f3e"; x.beginPath(); x.moveTo(px, yy - hh); x.lineTo(px - w, yy); x.lineTo(px + w, yy); x.fill();
+    x.fillStyle = "rgba(255,255,255,.9)"; x.beginPath(); x.moveTo(px, yy - hh); x.lineTo(px - w * 0.4, yy - hh * 0.55); x.quadraticCurveTo(px, yy - hh * 0.45, px + w * 0.4, yy - hh * 0.55); x.fill();
+  }
+}
+function decor(t) {
+  Fond.dessiner(x, "nuit", x => { const g = x.createLinearGradient(0, 0, 0, HZ); g.addColorStop(0, "#081238"); g.addColorStop(1, "#3c4f9e"); x.fillStyle = g; x.fillRect(0, 0, W, HZ + 2); });
+  for (const e of etoiles) { x.globalAlpha = Math.max(0.15, 0.5 + 0.5 * Math.sin(t * e.v + e.p)); x.fillStyle = "#fff8e1"; x.beginPath(); x.arc(e.x * W, e.y * H, e.r, 0, 7); x.fill(); }
+  x.globalAlpha = 1;
+  Fond.dessiner(x, "lune", x => {
+  let g;
+  const lx = W * 0.78, ly = H * 0.12, lr = Math.min(W, H) * 0.06;
+  const halo = x.createRadialGradient(lx, ly, lr * 0.5, lx, ly, lr * 4); halo.addColorStop(0, "rgba(255,246,214,.4)"); halo.addColorStop(1, "rgba(255,246,214,0)");
+  x.fillStyle = halo; x.beginPath(); x.arc(lx, ly, lr * 4, 0, 7); x.fill();
+  x.fillStyle = "#fbf3d5"; x.beginPath(); x.arc(lx, ly, lr, 0, 7); x.fill();
+  x.fillStyle = "#6f82c8"; x.beginPath(); x.moveTo(0, HZ);
+  for (let i = 0; i <= 12; i++) x.lineTo(i / 12 * W, HZ - (i % 2 ? 0.07 : 0.025) * H - Math.sin(i * 1.7) * 0.01 * H); x.lineTo(W, HZ); x.fill();
+  x.fillStyle = "#e9efff"; x.beginPath(); x.moveTo(0, HZ);
+  for (let i = 0; i <= 12; i++) { const yy = HZ - (i % 2 ? 0.07 : 0.025) * H - Math.sin(i * 1.7) * 0.01 * H; x.lineTo(i / 12 * W, i % 2 ? yy : yy + 0.015 * H); } x.lineTo(W, HZ); x.fill();
+  g = x.createLinearGradient(0, HZ, 0, H); g.addColorStop(0, "#b9c8ef"); g.addColorStop(0.35, "#e4ecff"); g.addColorStop(1, "#ffffff");
+  x.fillStyle = g; x.fillRect(0, HZ, W, H - HZ);
+  x.fillStyle = "rgba(160,180,230,.22)"; x.beginPath(); x.moveTo(ecranX(-1.05, 0), HZ); x.lineTo(ecranX(1.05, 0), HZ); x.lineTo(ecranX(1.05, 1.45), ecranY(1.45)); x.lineTo(ecranX(-1.05, 1.45), ecranY(1.45)); x.fill();
+  });
+}
+
+/* ---------- cadeaux dessinés ---------- */
+const PAPIERS = [["#e53935", "#ffd54a"], ["#1e88e5", "#ffffff"], ["#43a047", "#ffd54a"], ["#8e24aa", "#ffe082"], ["#fb8c00", "#ffffff"], ["#d81b60", "#ffffff"]];
+function rr(px, py, w, h, r) { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); }
+function ombre(hex, k) { const n = parseInt(hex.slice(1), 16), r = (n >> 16) * k, g = ((n >> 8) & 255) * k, b = (n & 255) * k; return "rgb(" + (r | 0) + "," + (g | 0) + "," + (b | 0) + ")"; }
+function cadeau(px, py, s, papier, rot = 0, etoile = false, age = 0, sansOmbre = false) {
+  x.save(); x.translate(px, py); x.rotate(rot);
+  if (etoile) {
+    const lu = x.createRadialGradient(0, -s * 0.5, 0, 0, -s * 0.5, s * 1.3); lu.addColorStop(0, "rgba(255,236,140,.85)"); lu.addColorStop(1, "rgba(255,236,140,0)");
+    x.fillStyle = lu; x.beginPath(); x.arc(0, -s * 0.5, s * 1.3, 0, 7); x.fill();
+    x.translate(0, -s * 0.55 - Math.abs(Math.sin(age * 3)) * s * 0.2); x.rotate(age * 1.5); x.fillStyle = "#ffd54a"; x.strokeStyle = "#fff3b0"; x.lineWidth = Math.max(1, s * 0.05);
+    x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? s * 0.25 : s * 0.58, a = i / 10 * Math.PI * 2 - Math.PI / 2; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); x.stroke();
+    x.restore(); return;
+  }
+  const [fond, ruban] = papier, b = s * 0.5;
+  if (!sansOmbre) { x.fillStyle = "rgba(20,40,90,.2)"; x.beginPath(); x.ellipse(0, 0, s * 0.6, s * 0.13, 0, 0, 7); x.fill(); }
+  const gr = x.createLinearGradient(-b, -s, b, 0); gr.addColorStop(0, fond); gr.addColorStop(1, ombre(fond, 0.72));
+  x.fillStyle = gr; rr(-b, -s * 0.9, s, s * 0.9, s * 0.08); x.fill();
+  x.fillStyle = ombre(fond, 0.85); rr(-b * 1.08, -s * 1.02, s * 1.08, s * 0.24, s * 0.06); x.fill();
+  x.fillStyle = ruban; x.fillRect(-s * 0.08, -s * 1.02, s * 0.16, s * 1.02); x.fillRect(-b, -s * 0.55, s, s * 0.13);
+  x.beginPath(); x.ellipse(-s * 0.17, -s * 1.1, s * 0.17, s * 0.1, -0.5, 0, 7); x.ellipse(s * 0.17, -s * 1.1, s * 0.17, s * 0.1, 0.5, 0, 7); x.fill();
+  x.fillStyle = ombre(ruban, 0.8); x.beginPath(); x.arc(0, -s * 1.05, s * 0.07, 0, 7); x.fill();
+  x.fillStyle = "rgba(255,255,255,.22)"; rr(-b * 0.85, -s * 0.8, s * 0.16, s * 0.55, s * 0.04); x.fill();
+  x.restore();
+}
+
+/* ---------- le lutin coquin (dessiné en formes) ---------- */
+function lutinCoquin(px, py, s, t, o) {
+  x.save(); x.translate(px, py); if (o.fuit) x.scale(o.fuit, 1);
+  const saut = Math.abs(Math.sin(t * 9)) * s * 0.05; x.translate(0, -saut);
+  x.fillStyle = "rgba(20,40,90,.2)"; x.beginPath(); x.ellipse(0, saut, s * 0.3, s * 0.07, 0, 0, 7); x.fill();
+  x.lineCap = "round"; x.lineJoin = "round";
+  x.fillStyle = "#4a148c"; x.fillRect(-s * 0.15, -s * 0.2, s * 0.1, s * 0.2); x.fillRect(s * 0.05, -s * 0.2, s * 0.1, s * 0.2);
+  x.fillStyle = "#3e2723"; x.beginPath(); x.ellipse(-s * 0.13, 0, s * 0.11, s * 0.045, 0, 0, 7); x.ellipse(s * 0.13, 0, s * 0.11, s * 0.045, 0, 0, 7); x.fill();
+  x.fillStyle = "#7b1fa2"; x.beginPath(); x.moveTo(-s * 0.22, -s * 0.18); x.lineTo(-s * 0.16, -s * 0.52); x.lineTo(s * 0.16, -s * 0.52); x.lineTo(s * 0.22, -s * 0.18); x.closePath(); x.fill();
+  x.fillStyle = "#ffd54a"; x.fillRect(-s * 0.18, -s * 0.32, s * 0.36, s * 0.04);
+  // bras levés, coquins
+  x.strokeStyle = "#7b1fa2"; x.lineWidth = s * 0.07; const b = Math.sin(t * 10) * 0.3;
+  x.beginPath(); x.moveTo(-s * 0.15, -s * 0.46); x.lineTo(-s * 0.3, -s * 0.62 + b * s * 0.1); x.stroke();
+  x.beginPath(); x.moveTo(s * 0.15, -s * 0.46); x.lineTo(s * 0.3, -s * 0.62 - b * s * 0.1); x.stroke();
+  x.fillStyle = "#ffcc9a"; x.beginPath(); x.arc(-s * 0.31, -s * 0.64 + b * s * 0.1, s * 0.045, 0, 7); x.arc(s * 0.31, -s * 0.64 - b * s * 0.1, s * 0.045, 0, 7); x.fill();
+  // tête, oreilles, sourire malin, sourcils
+  x.fillStyle = "#ffcc9a"; x.beginPath(); x.moveTo(-s * 0.15, -s * 0.68); x.lineTo(-s * 0.29, -s * 0.78); x.lineTo(-s * 0.14, -s * 0.62); x.moveTo(s * 0.15, -s * 0.68); x.lineTo(s * 0.29, -s * 0.78); x.lineTo(s * 0.14, -s * 0.62); x.fill();
+  x.beginPath(); x.arc(0, -s * 0.66, s * 0.15, 0, 7); x.fill();
+  x.fillStyle = "#3e2723"; x.beginPath(); x.arc(-s * 0.055, -s * 0.68, s * 0.022, 0, 7); x.arc(s * 0.055, -s * 0.68, s * 0.022, 0, 7); x.fill();
+  x.strokeStyle = "#3e2723"; x.lineWidth = s * 0.02;
+  x.beginPath(); x.moveTo(-s * 0.1, -s * 0.76); x.lineTo(-s * 0.02, -s * 0.72); x.moveTo(s * 0.1, -s * 0.76); x.lineTo(s * 0.02, -s * 0.72); x.stroke();
+  x.beginPath(); x.moveTo(-s * 0.07, -s * 0.61); x.quadraticCurveTo(0, -s * 0.56, s * 0.08, -s * 0.63); x.stroke();
+  // bonnet violet à rayures
+  x.fillStyle = "#6a1b9a"; x.beginPath(); x.moveTo(-s * 0.17, -s * 0.75); x.quadraticCurveTo(-s * 0.1, -s * 1.15, -s * 0.36, -s * 1.08); x.quadraticCurveTo(-s * 0.08, -s * 0.98, s * 0.17, -s * 0.75); x.fill();
+  x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(-s * 0.37, -s * 1.07, s * 0.045, 0, 7); x.fill();
+  x.fillStyle = "#e1bee7"; x.beginPath(); x.ellipse(0, -s * 0.76, s * 0.19, s * 0.045, 0, 0, 7); x.fill();
+  // le cadeau volé, porté au-dessus de la tête
+  if (o.cadeauVole) cadeau(0, -s * 0.72 - s * 0.06, s * 0.36, o.cadeauVole, Math.sin(t * 6) * 0.15, false, 0, true);
+  x.restore();
+}
+/* ---------- le traîneau vu de derrière, avec ses rennes ---------- */
+const trn = { voie: 0, vise: 0, bal: 0, pile: [] };
+function renne(px, py, s, t, dec) {
+  const saut = Math.abs(Math.sin(t * 7 + dec)) * s * 0.08;
+  x.save(); x.translate(px, py - saut);
+  x.fillStyle = "rgba(20,40,90,.2)"; x.beginPath(); x.ellipse(0, saut, s * 0.35, s * 0.08, 0, 0, 7); x.fill();
+  x.fillStyle = "#6d4c41"; [-1, 1].forEach(k => { x.fillRect(k * s * 0.13 - s * 0.04, -s * 0.28, s * 0.08, s * 0.28); });
+  x.fillStyle = "#8d6e63"; x.beginPath(); x.ellipse(0, -s * 0.42, s * 0.25, s * 0.22, 0, 0, 7); x.fill();
+  x.fillStyle = "#efebe9"; x.beginPath(); x.ellipse(0, -s * 0.5, s * 0.08, s * 0.06, 0, 0, 7); x.fill();
+  x.fillStyle = "#795548"; x.beginPath(); x.ellipse(0, -s * 0.72, s * 0.14, s * 0.13, 0, 0, 7); x.fill();
+  x.strokeStyle = "#a1887f"; x.lineWidth = s * 0.04; x.lineCap = "round";
+  [-1, 1].forEach(k => { x.beginPath(); x.moveTo(k * s * 0.06, -s * 0.82); x.lineTo(k * s * 0.18, -s * 1.02); x.moveTo(k * s * 0.13, -s * 0.93); x.lineTo(k * s * 0.24, -s * 0.94); x.moveTo(k * s * 0.15, -s * 0.97); x.lineTo(k * s * 0.12, -s * 1.1); x.stroke(); });
+  x.fillStyle = "#d32f2f"; x.fillRect(-s * 0.2, -s * 0.55, s * 0.4, s * 0.05);
+  x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(0, -s * 0.52, s * 0.035, 0, 7); x.fill();
+  x.restore();
+}
+function traineauDeDerriere(px, py, s, t) {
+  x.save(); x.translate(px, py); x.rotate(trn.bal * 0.12);
+  const dr = s * 0.55;
+  x.strokeStyle = "rgba(120,40,30,.8)"; x.lineWidth = Math.max(1, s * 0.012);
+  [-1, 1].forEach(k => { x.beginPath(); x.moveTo(k * s * 0.18, -s * 0.3); x.lineTo(k * s * 0.17, -s * 0.62); x.stroke(); });
+  renne(-s * 0.17, -s * 0.6, dr, t, 0); renne(s * 0.17, -s * 0.6, dr, t, 1.3);
+  x.fillStyle = "rgba(20,40,90,.25)"; x.beginPath(); x.ellipse(0, s * 0.02, s * 0.5, s * 0.08, 0, 0, 7); x.fill();
+  x.strokeStyle = "#ffc107"; x.lineWidth = s * 0.035; x.lineCap = "round";
+  [-1, 1].forEach(k => { x.beginPath(); x.moveTo(k * s * 0.36, 0); x.lineTo(k * s * 0.36, -s * 0.1); x.stroke(); });
+  x.beginPath(); x.moveTo(-s * 0.44, 0); x.lineTo(s * 0.44, 0); x.stroke();
+  // le Père Noël de dos
+  x.fillStyle = "#c62828"; x.beginPath(); x.ellipse(0, -s * 0.6, s * 0.2, s * 0.2, 0, 0, 7); x.fill();
+  x.fillStyle = "#ffcc9a"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.12, -s * 0.8, s * 0.035, 0, 7); x.fill(); });
+  x.fillStyle = "#ffffff"; x.beginPath(); x.arc(0, -s * 0.8, s * 0.12, 0, 7); x.fill();
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.moveTo(-s * 0.13, -s * 0.86); x.quadraticCurveTo(-s * 0.02, -s * 1.12, s * 0.16, -s * 1.03); x.quadraticCurveTo(s * 0.13, -s * 0.94, s * 0.13, -s * 0.86); x.fill();
+  x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(0, -s * 0.87, s * 0.14, s * 0.035, 0, 0, 7); x.fill(); x.beginPath(); x.arc(s * 0.17, -s * 1.03, s * 0.04, 0, 7); x.fill();
+  // caisse rouge à bords dorés, devant le Père Noël (on la voit de derrière)
+  const g = x.createLinearGradient(0, -s * 0.5, 0, -s * 0.08); g.addColorStop(0, "#ef5350"); g.addColorStop(1, "#b71c1c");
+  x.fillStyle = g; x.beginPath(); x.moveTo(-s * 0.46, -s * 0.46); x.lineTo(s * 0.46, -s * 0.46); x.quadraticCurveTo(s * 0.48, -s * 0.12, s * 0.36, -s * 0.09); x.lineTo(-s * 0.36, -s * 0.09); x.quadraticCurveTo(-s * 0.48, -s * 0.12, -s * 0.46, -s * 0.46); x.fill();
+  x.strokeStyle = "#ffd54a"; x.lineWidth = s * 0.025; x.stroke();
+  x.lineWidth = s * 0.018; x.beginPath(); x.moveTo(-s * 0.3, -s * 0.22); x.bezierCurveTo(-s * 0.15, -s * 0.38, s * 0.15, -s * 0.06, s * 0.3, -s * 0.22); x.stroke();
+  // la pile de cadeaux, à l'arrière du traîneau
+  trn.pile.forEach((p, i) => { const rang = Math.floor(i / 4), col = i % 4, ps = s * 0.17; cadeau((col - 1.5) * ps * 1.05 + (rang % 2) * ps * 0.4, -s * 0.4 - rang * ps * 0.78 + (p.rebond || 0), ps, p.papier, p.rot, false, 0, true); });
+  // lanternes
+  [-1, 1].forEach(k => { const l = x.createRadialGradient(k * s * 0.47, -s * 0.46, 0, k * s * 0.47, -s * 0.46, s * 0.12); l.addColorStop(0, "rgba(255,236,150,.95)"); l.addColorStop(1, "rgba(255,236,150,0)"); x.fillStyle = l; x.beginPath(); x.arc(k * s * 0.47, -s * 0.46, s * 0.12, 0, 7); x.fill(); });
+  x.restore();
+}
+
+/* ---------- traces dans la neige ---------- */
+let traces = [];
+function dessinerTraces(s) {
+  if (traces.length < 2) return;
+  [-1, 1].forEach(k => {
+    x.beginPath();
+    traces.forEach((p, i) => { const px = ecranX(p.voie, p.d) + k * s * 0.36 * echelle(p.d), py = ecranY(p.d) + 2; if (i) x.lineTo(px, py); else x.moveTo(px, py); });
+    x.lineCap = "round"; x.lineJoin = "round";
+    x.strokeStyle = "rgba(120,145,205,.5)"; x.lineWidth = 6; x.stroke();
+    x.strokeStyle = "rgba(255,255,255,.85)"; x.lineWidth = 2; x.stroke();
+  });
+}
+
+/* ---------- le jeu ---------- */
+let pauseVol = 0, dernierLutin = -99, lutinsAnnonces = false, voleurs = [];
+let objets = [], sauts = [], pris = 0, joue = false, fini = false, prochain = 0, temps = 0, avant = performance.now(), vitesse = 0.32;
+let gamma = null, zeroGamma = null, doigt = 0;
+// pencher à droite ou à gauche, quelle que soit la façon de tenir le téléphone (vers soi, à plat, debout) :
+// on mesure de combien le bord droit du téléphone descend, avec les deux angles beta et gamma
+addEventListener("deviceorientation", e => {
+  if (e.gamma == null || !Number.isFinite(e.gamma) || !Number.isFinite(e.beta)) return;
+  const r = Math.PI / 180, penche = Math.asin(Math.max(-1, Math.min(1, Math.sin(e.gamma * r) * Math.cos(e.beta * r)))) / r;
+  gamma = gamma == null ? penche : gamma * 0.8 + penche * 0.2;
+});
+const viseDoigt = e => { trn.vise = Math.max(-0.62, Math.min(0.62, (e.clientX / W - 0.5) / 0.46)); doigt = performance.now(); };
+c.addEventListener("pointerdown", viseDoigt);
+c.addEventListener("pointermove", e => { if (e.pointerType === "mouse" && !e.buttons) return; viseDoigt(e); });
+function majCompteur() { $("compteur").innerHTML = Array.from({ length: TOTAL }, (_, i) => '<span class="' + (i < pris ? "plein" : "") + '">🎁</span>').join(""); }
+majCompteur();
+const tailleTraineau = () => Math.min(W * 0.4, 210);
+
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  const calme = !joue || Son.occupe(), av = (joue ? (pauseVol > temps ? 0.06 : vitesse) : 0.08) * dt, s = tailleTraineau();
+  decor(temps);
+  if (joue && n - doigt > 1200 && gamma != null) {
+    if (zeroGamma == null) zeroGamma = gamma;
+    const p = Math.max(-28, Math.min(28, gamma - zeroGamma));
+    trn.vise = Math.max(-0.62, Math.min(0.62, trn.vise + p * 0.09 * dt));
+  }
+  if (!Number.isFinite(trn.vise)) trn.vise = 0; if (!Number.isFinite(trn.voie)) trn.voie = 0;
+  const avantV = trn.voie; trn.voie += (trn.vise - trn.voie) * Math.min(1, dt * 6); trn.voie = Math.max(-0.62, Math.min(0.62, trn.voie));
+  trn.bal += (Math.max(-1, Math.min(1, (trn.voie - avantV) / Math.max(dt, 1e-3) * 1.2)) - trn.bal) * Math.min(1, dt * 6);
+  for (const p of traces) p.d += av;
+  traces.push({ voie: trn.voie, d: 1 }); traces = traces.filter(p => p.d < 1.45);
+  for (const sp of sapins) { sp.d += av; if (sp.d > 1.45) { sp.d -= 1.45; sp.voie = 1.25 + Math.random() * 0.6; sp.h = 0.8 + Math.random() * 0.5; } }
+  for (const p of paillettes) { p.d += av; if (p.d > 1.45) { p.d = 0; p.voie = (Math.random() * 2 - 1) * 1.3; } }
+  if (joue && !fini && temps > prochain && !calme && pauseVol < temps) {
+    prochain = temps + hasard(1.6, 2.4);
+    const lutinPossible = trn.pile.length >= 3 && !objets.some(o => o.lutin) && temps - dernierLutin > 5;
+    if (lutinPossible && Math.random() < 0.4) {
+      dernierLutin = temps; objets.push({ lutin: true, voie: hasard(-0.55, 0.55), d: 0.02, age: 0 });
+      if (!lutinsAnnonces) { lutinsAnnonces = true; Son.dire("lutins_arrivent"); }
+    } else objets.push({ voie: hasard(-0.6, 0.6), d: 0.02, papier: unDe(PAPIERS), etoile: false, age: 0, rot: hasard(-0.15, 0.15) });
+  }
+  for (const o of objets) { o.d += av; o.age += dt; }
+  for (const p of paillettes) { x.globalAlpha = 0.3 + 0.7 * Math.abs(Math.sin(temps * 3 + p.p)); x.fillStyle = "#ffffff"; x.beginPath(); x.arc(ecranX(p.voie, p.d), ecranY(p.d), 1.2 * echelle(p.d) + 0.4, 0, 7); x.fill(); }
+  x.globalAlpha = 1;
+  // de loin à près ; les traces juste avant le traîneau
+  const liste = [];
+  for (const sp of sapins) liste.push({ d: sp.d, f: () => sapinNeige(ecranX(sp.cote * sp.voie, sp.d), ecranY(sp.d), H * 0.16 * sp.h * echelle(sp.d)) });
+  for (const o of objets) liste.push({ d: o.d, f: () => o.lutin ? lutinCoquin(ecranX(o.voie, o.d), ecranY(o.d), Math.min(W * 0.22, 110) * echelle(o.d), temps, o) : cadeau(ecranX(o.voie, o.d), ecranY(o.d), Math.min(W * 0.13, 64) * echelle(o.d), o.papier, o.rot, o.etoile, o.age) });
+  for (const vo of voleurs) liste.push({ d: vo.d, f: () => lutinCoquin(ecranX(vo.voie, vo.d), ecranY(vo.d), Math.min(W * 0.22, 110) * echelle(vo.d), temps, vo) });
+  liste.push({ d: 0.999, f: () => dessinerTraces(s) });
+  liste.push({ d: 1, f: () => traineauDeDerriere(ecranX(trn.voie, 1), SY, s, temps) });
+  liste.sort((a, b) => a.d - b.d).forEach(l => l.f());
+  for (let i = objets.length - 1; i >= 0; i--) {
+    const o = objets[i];
+    if (!fini && o.d > 0.9 && o.d < 1.05 && Math.abs(o.voie - trn.voie) < 0.26) { objets.splice(i, 1); if (o.lutin) vole(o); else attrape(o); continue; }
+    if (o.d > 1.45) objets.splice(i, 1);
+  }
+  // les lutins voleurs s'enfuient sur le côté, le cadeau au-dessus de la tête
+  for (let i = voleurs.length - 1; i >= 0; i--) { const vo = voleurs[i]; vo.t += dt; if (vo.t > 0.5) { vo.voie += vo.fuit * dt * 1.4; vo.d += av * 0.6; } if (Math.abs(vo.voie) > 2.2) voleurs.splice(i, 1); }
+  // un cadeau attrapé saute dans le traîneau et s'empile
+  for (let i = sauts.length - 1; i >= 0; i--) {
+    const sa = sauts[i]; sa.t += dt / 0.6; const k = Math.min(1, sa.t);
+    const fx = ecranX(trn.voie, 1), fy = SY - s * 0.5;
+    const px = sa.x0 + (fx - sa.x0) * k, py = sa.y0 + (fy - sa.y0) * k - Math.sin(k * Math.PI) * H * 0.18;
+    cadeau(px, py, Math.min(W * 0.13, 64) * (1.15 - k * 0.6), sa.o.papier, sa.o.rot + k * 6.28, sa.o.etoile, temps, true);
+    if (k >= 1) {
+      sauts.splice(i, 1);
+      if (!sa.o.etoile) { const p = { papier: sa.o.papier, rot: hasard(-0.2, 0.2), rebond: -16 }; trn.pile.push(p); const rb = () => { p.rebond *= -0.55; if (Math.abs(p.rebond) > 1) setTimeout(rb, 90); else p.rebond = 0; }; setTimeout(rb, 90); }
+      Fete.eclat(fx, fy, 22); Son.clochette(pris);
+    }
+  }
+  x.fillStyle = "rgba(255,255,255,.9)";
+  for (const f of flocons) { f.y += f.v * dt; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } x.beginPath(); x.arc((f.x + Math.sin(temps * 0.8 + f.o) * 0.015) * W, f.y * H, f.r, 0, 7); x.fill(); }
+  if (n - (window.__e || 0) > 500) { window.__e = n; $("etat").textContent = "traîneau " + trn.voie.toFixed(2) + " · penché " + (gamma == null ? "–" : (gamma - (zeroGamma || 0)).toFixed(0) + "°") + " · écran " + W + "×" + H + " · " + pris + "/" + TOTAL; }
+  requestAnimationFrame(boucle);
+}
+async function vole(o) {
+  if (!trn.pile.length) return;
+  const p = trn.pile.pop(); pris = Math.max(0, pris - 1); majCompteur();
+  const fuit = o.voie < trn.voie ? -1 : 1;
+  voleurs.push({ voie: trn.voie + fuit * 0.25, d: 1.02, fuit, t: 0, cadeauVole: p.papier });
+  // petit rire coquin
+  [880, 1046, 784, 988, 698].forEach((f, i) => Son.note(f, 0.1, i * 0.09, "square", 0.035));
+  pauseVol = temps + 99;   // le monde ralentit pendant la phrase
+  await pause(500); await Son.dire(unDe(["lutin_pris", "lutin_pris2"]));
+  pauseVol = temps + 1.2; prochain = temps + 1.5;
+}
+async function attrape(o) {
+  pris++; majCompteur();
+  sauts.push({ o, x0: ecranX(o.voie, o.d), y0: ecranY(o.d), t: 0 });
+  Son.note(880, 0.12, 0, "triangle", 0.06); Son.note(1320, 0.15, 0.06, "triangle", 0.05);
+  if (pris >= TOTAL) { fini = true; Son.arreterMusique(); await Son.dire(NOMBRES[pris - 1]); await pause(500); await victoire({ phrase: "traineau_fin", emoji: "🛷" }); return; }
+  Son.dire(NOMBRES[pris - 1]);
+}
+requestAnimationFrame(boucle);
+
+accueil({
+  titre: "Le traîneau du Père Noël", emoji: "🛷",
+  texte: "Penche le téléphone à droite et à gauche pour passer sur les cadeaux. Tu peux aussi glisser le doigt.",
+  besoin: { mouvement: true },
+  demarrer: async () => { Son.musique(); zeroGamma = null; await Son.dire("traineau_intro"); await pause(600); joue = true; prochain = temps + 1.2; }
+});
+</script>
+</body>
+</html>

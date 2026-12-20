@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14245c">
+<title>Kamal à Noël · le jeu de mémoire</title>
+<link rel="stylesheet" href="commun.css">
+<style>#scene{position:fixed; inset:0; width:100%; height:100%; display:block}</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<script src="commun.js"></script>
+<script src="dessins.js"></script>
+<script>
+"use strict";
+versionJeu("v4");
+/* Jeu de mémoire : 6 cartes (renne, bonhomme de neige, cadeau), puis 8 cartes (avec le sapin).
+   Kamal retourne deux cartes ; la voix dit ce qu'il y a dessus ; une paire brille et reste retournée. */
+const IMAGES = ["renne", "bonhomme", "cadeau", "sapin"];
+const VOIX_IMG = { renne: "mem_renne", bonhomme: "mem_bonhomme", cadeau: "mem_cadeau", sapin: "mem_sapin" };
+Son.charger(["mem_intro", "mem_paire", "mem_pas", "mem_tour2", "mem_fin", ...Object.values(VOIX_IMG)]);
+const c = $("scene"), x = c.getContext("2d");
+let W = 0, H = 0, R = 1;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); disposer(); }
+
+let cartes = [], tour = 0, ouvertes = [], bloque = false, joue = false, temps = 0, avant = performance.now(), trouvees = 0;
+const flocons = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2, v: 0.02 + Math.random() * 0.04 }));
+function melanger(l) { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }
+function nouvellePartie() {
+  // les cartes sont mélangées à chaque partie, et jamais dans le même ordre que la dernière fois
+  const n = tour === 0 ? 3 : 4, cle = "kamal-memoire-" + n; let imgs, avant = "";
+  try { avant = localStorage.getItem(cle) || ""; } catch (e) {}
+  for (let essai = 0; essai < 20; essai++) {
+    imgs = melanger([...IMAGES.slice(0, n), ...IMAGES.slice(0, n)]);
+    // ni le même ordre, ni deux cartes pareilles collées l'une à l'autre sur une ligne
+    if (imgs.join() !== avant && !imgs.some((m, i) => i % 2 === 0 && imgs[i + 1] === m)) break;
+  }
+  try { localStorage.setItem(cle, imgs.join()); } catch (e) {}
+  cartes = imgs.map((img, i) => ({ img, i, face: 0, vise: 0, trouvee: false, eclat: 0, apparait: 0 }));
+  ouvertes = []; trouvees = 0; disposer();
+}
+function disposer() {
+  const n = cartes.length; if (!n) return;
+  const cols = 2, lignes = Math.ceil(n / cols), marge = 14, haut = Math.max(90, H * 0.14), bas = Math.max(30, H * 0.05);
+  const cw = Math.min((W - marge * (cols + 1)) / cols, ((H - haut - bas) - marge * (lignes + 1)) / lignes * 0.78), ch = cw / 0.78;
+  const gx = (W - (cols * cw + (cols - 1) * marge)) / 2, gy = haut + ((H - haut - bas) - (lignes * ch + (lignes - 1) * marge)) / 2;
+  cartes.forEach((k, i) => { k.w = cw; k.h = ch; k.x = gx + (i % cols) * (cw + marge) + cw / 2; k.y = gy + Math.floor(i / cols) * (ch + marge) + ch / 2; });
+}
+function rr(px, py, w, h, r) { x.beginPath(); x.moveTo(px + r, py); x.arcTo(px + w, py, px + w, py + h, r); x.arcTo(px + w, py + h, px, py + h, r); x.arcTo(px, py + h, px, py, r); x.arcTo(px, py, px + w, py, r); x.closePath(); }
+function flocon(px, py, r) { x.strokeStyle = "rgba(255,213,74,.85)"; x.lineWidth = Math.max(2, r * 0.12); x.lineCap = "round"; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r); x.moveTo(px + Math.cos(a) * r * 0.55, py + Math.sin(a) * r * 0.55); x.lineTo(px + Math.cos(a + 0.5) * r * 0.75, py + Math.sin(a + 0.5) * r * 0.75); x.moveTo(px + Math.cos(a) * r * 0.55, py + Math.sin(a) * r * 0.55); x.lineTo(px + Math.cos(a - 0.5) * r * 0.75, py + Math.sin(a - 0.5) * r * 0.75); x.stroke(); } }
+function dessinerCarte(k) {
+  const ouv = k.face, sx = Math.abs(Math.cos(ouv * Math.PI)), dos = ouv < 0.5, ap = Math.min(1, k.apparait);
+  x.save(); x.translate(k.x, k.y + (1 - ap) * 40); x.globalAlpha = ap; x.scale(Math.max(0.02, sx) * (1 + k.eclat * 0.08), 1 + k.eclat * 0.08);
+  x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 14; x.shadowOffsetY = 6;
+  rr(-k.w / 2, -k.h / 2, k.w, k.h, k.w * 0.1);
+  if (dos) { const g = x.createLinearGradient(0, -k.h / 2, 0, k.h / 2); g.addColorStop(0, "#d32f2f"); g.addColorStop(1, "#8e1b1b"); x.fillStyle = g; x.fill(); x.shadowColor = "transparent";
+    x.strokeStyle = "#ffd54a"; x.lineWidth = 4; rr(-k.w / 2 + 8, -k.h / 2 + 8, k.w - 16, k.h - 16, k.w * 0.07); x.stroke();
+    flocon(0, 0, k.w * 0.22); for (const [a, b] of [[-0.3, -0.35], [0.3, -0.35], [-0.3, 0.35], [0.3, 0.35]]) flocon(a * k.w, b * k.h, k.w * 0.06);
+  } else {
+    const g = x.createLinearGradient(0, -k.h / 2, 0, k.h / 2); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#e3ecff"); x.fillStyle = g; x.fill(); x.shadowColor = "transparent";
+    if (k.trouvee) { x.strokeStyle = "#ffd54a"; x.lineWidth = 6; rr(-k.w / 2 + 3, -k.h / 2 + 3, k.w - 6, k.h - 6, k.w * 0.09); x.stroke(); }
+    x.save(); x.translate(0, k.h * 0.04); Dessins[k.img](x, k.w * 0.95, temps); x.restore();
+  }
+  x.restore();
+}
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  Fond.dessiner(x, "nuit", x => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0d1b4c"); g.addColorStop(1, "#2c4b9b"); x.fillStyle = g; x.fillRect(0, 0, W, H); });
+  x.fillStyle = "rgba(255,255,255,.8)"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1.02) f.y = -0.02; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); }
+  for (const k of cartes) { k.face += (k.vise - k.face) * Math.min(1, dt * 9); k.eclat = Math.max(0, k.eclat - dt * 1.5); k.apparait += dt * 2.5; }
+  cartes.forEach((k, i) => { if (k.apparait > i * 0.12) dessinerCarte(k); });
+  requestAnimationFrame(boucle);
+}
+c.addEventListener("pointerdown", async e => {
+  if (!joue || bloque || Son.occupe(150)) return;
+  const k = cartes.find(k => Math.abs(e.clientX - k.x) < k.w / 2 && Math.abs(e.clientY - k.y) < k.h / 2);
+  if (!k || k.trouvee || ouvertes.includes(k)) return;
+  k.vise = 1; ouvertes.push(k); Son.note(880, 0.08, 0, "triangle", 0.06);
+  bloque = true; await pause(250); await Son.dire(VOIX_IMG[k.img]); bloque = false;
+  if (ouvertes.length < 2) return;
+  bloque = true;
+  const [a, b] = ouvertes; ouvertes = [];
+  if (a.img === b.img) {
+    a.trouvee = b.trouvee = true; a.eclat = b.eclat = 1; trouvees++;
+    Fete.eclat(a.x, a.y, 20); Fete.eclat(b.x, b.y, 20); Son.clochette(trouvees * 2);
+    await Son.dire("mem_paire");
+    if (cartes.every(k => k.trouvee)) {
+      await pause(500);
+      if (tour === 0) { tour++; await Son.dire("mem_tour2"); nouvellePartie(); }
+      else { joue = false; Son.arreterMusique(); await victoire({ phrase: "mem_fin", emoji: "⭐" }); }
+    }
+  } else { Son.rate(); await Son.dire("mem_pas"); await pause(300); a.vise = b.vise = 0; await pause(300); }
+  bloque = false;
+});
+taille(); addEventListener("resize", taille);
+requestAnimationFrame(boucle);
+accueil({
+  titre: "Le jeu de mémoire", emoji: "🃏",
+  texte: "Retourne deux cartes, et trouve les images pareilles : le renne, le bonhomme de neige, le cadeau…",
+  demarrer: async () => { Son.musique(); nouvellePartie(); await Son.dire("mem_intro"); joue = true; }
+});
+</script>
+</body>
+</html>
