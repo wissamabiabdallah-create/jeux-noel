@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1d4a">
+<title>Mayez à Noël · la chasse est terminée</title>
+<link rel="stylesheet" href="commun.css">
+<style>
+  body{background:radial-gradient(circle at 50% 18%, #2b4d9a, #0b1d4a 62%, #060f2b)}
+  #page{position:fixed; inset:0; overflow-y:auto; display:flex; flex-direction:column; align-items:center; gap:14px; padding:max(48px,calc(env(safe-area-inset-top) + 40px)) 14px max(20px,env(safe-area-inset-bottom))}
+  #flocons{position:fixed; inset:0; pointer-events:none}
+  .carteJeu{gap:10px; padding:18px 16px 18px}
+  .carteJeu .grosEmoji{margin-top:-56px; font-size:66px; animation:saute 1.2s ease-in-out infinite}
+  .carteJeu h1{margin:0; font-size:clamp(28px,8.5vw,38px); color:#ffe082; text-shadow:0 3px 0 #8a5a00; white-space:nowrap}
+  .carteJeu .titreJeu p{margin:0; font-size:16.5px; padding:9px 12px}
+  #recommencer{width:100%; white-space:nowrap; padding:13px 12px; border:none; border-radius:24px; background:#e53935; color:#fff; font:bold clamp(17px,5.4vw,21px) system-ui,sans-serif; box-shadow:0 6px 0 #9e1f1c}
+  #recommencer:active{transform:translateY(4px); box-shadow:0 2px 0 #9e1f1c}
+  h2{margin:6px 0 0; font-size:21px; color:#fff; text-shadow:0 2px 6px rgba(0,0,0,.4)}
+  #jeux{width:min(94vw,440px); display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .tuile{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:80px; padding:8px 6px; border:2px solid rgba(255,255,255,.22); border-radius:22px;
+    background:linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.06)); color:#fff; font:600 16px/1.2 system-ui,sans-serif; text-align:center; box-shadow:0 8px 18px rgba(0,0,0,.3)}
+  .tuile span{font-size:32px; line-height:1}
+  .tuile:active{transform:scale(.96)}
+  #accueilLien{margin-top:4px; padding:10px 18px; border:none; border-radius:18px; background:rgba(0,0,0,.3); color:#fff; font:600 17px system-ui,sans-serif}
+  @keyframes saute{0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)}}
+</style>
+</head>
+<body>
+<canvas id="flocons"></canvas>
+<div id="page">
+  <div class="carteJeu">
+    <div class="grosEmoji">🏆</div>
+    <h1>Bravo Mayez&nbsp;!</h1>
+    <div class="titreJeu"><p>Tu as terminé la chasse aux sapins. Le Père Noël est très content&nbsp;! 🎅</p></div>
+    <button id="recommencer">🔄 Recommencer la chasse</button>
+  </div>
+  <h2>🎮 Rejouer un jeu</h2>
+  <div id="jeux"></div>
+  <button id="accueilLien">🏠 Accueil du jeu</button>
+</div>
+<script src="commun.js"></script>
+<script>
+"use strict";
+versionJeu("v1");
+/* La page de fin (version 8) : après la danse du nounours. Mayez peut recommencer la chasse, ou rejouer un des jeux, au choix. */
+const JEUX_LIBRES = [
+  ["traineau.html?v=7", "🛷", "Le traîneau"], ["boules.html?v=7", "⛄", "Les boules de neige"],
+  ["memoire.html?v=4", "🃏", "Le jeu de mémoire"], ["rennes.html?v=3", "🦌", "Les rennes"],
+  ["pere-noel.html?v=3", "🎅", "Le défi du Père Noël"], ["danse.html?v=4", "🧸", "La danse"],
+  ["mon-sapin.html?v=2", "🎄", "Mon sapin"], ["cadeau.html?v=4", "🎁", "Le cadeau"]
+];
+$("jeux").innerHTML = JEUX_LIBRES.map(([u, e, n]) => '<button class="tuile" data-u="' + u + '"><span>' + e + "</span>" + n + "</button>").join("");
+document.querySelectorAll(".tuile").forEach(b => b.onclick = () => { location.href = b.dataset.u + "&libre=1"; });
+$("recommencer").onclick = () => { location.href = "../mayez-v8.html?recommencer=1"; };
+$("accueilLien").onclick = () => { location.href = "../mayez-v8.html"; };
+// des flocons qui tombent doucement, et une pluie de confettis en arrivant
+const c = $("flocons"), x = c.getContext("2d"); let W, H;
+const taille = () => { const r = Math.min(1.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; x.setTransform(r, 0, 0, r, 0, 0); };
+taille(); addEventListener("resize", taille);
+const fl = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2.5, v: 0.02 + Math.random() * 0.05 }));
+let avant = performance.now();
+(function boucle(n) { const dt = Math.min(0.05, (n - avant) / 1000); avant = n; x.clearRect(0, 0, W, H); x.fillStyle = "rgba(255,255,255,.8)"; for (const f of fl) { f.y += f.v * dt; if (f.y > 1.02) f.y = -0.02; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); } requestAnimationFrame(boucle); })(avant);
+if (!/[?&]revenu=1/.test(location.search)) setTimeout(() => Fete.pluie(2500), 300);
+</script>
+</body>
+</html>

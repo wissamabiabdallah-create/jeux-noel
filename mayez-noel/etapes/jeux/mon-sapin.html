@@ -238,7 +238,7 @@ Son.charger(["monsapin_debut", "monsapin_retour", "sapin_fin_monte"]);
 // le bouton pour revenir à la chasse (ou à l'accueil du jeu si la page est ouverte seule)
 const retour = document.createElement("button"); retour.id = "retourChasse"; retour.textContent = "↩️";
 retour.style.cssText = "position:fixed;z-index:55;left:10px;top:max(10px,env(safe-area-inset-top));width:56px;height:56px;border:none;border-radius:50%;background:rgba(0,0,0,.4);font-size:28px";
-retour.onclick = () => { garder(); if (window.parent !== window && window.parent.fermerMonSapin) window.parent.fermerMonSapin(); else location.href = "../mayez.html"; };
+retour.onclick = () => { garder(); if (window.parent !== window && window.parent.fermerMonSapin) window.parent.fermerMonSapin(); else location.href = /[?&]libre=1/.test(location.search) ? "fin.html?v=1" : "../mayez.html"; };
 document.body.appendChild(retour);
 // « Tout enlever » : toutes les décorations retournent dans le panier (le sapin reste construit)
 const toutEnlever = document.createElement("button"); toutEnlever.id = "toutEnlever"; toutEnlever.textContent = "🧹 Tout enlever";

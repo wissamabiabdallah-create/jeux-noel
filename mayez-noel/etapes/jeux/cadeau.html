@@ -91,7 +91,7 @@ c.addEventListener("pointerdown", async e => {
   touches++; secoue = 1; Son.clochette(touches * 2); Fete.eclat(e.clientX, e.clientY, 12);
   if (touches >= 3) { ouvert = 0.001; Son.magie(); Fete.pluie(3000); Fete.eclat(cx, cy - s * 0.2, 40); await pause(1200); await Son.dire("cadeau_ourson"); $("danser").hidden = false; }
 });
-$("danser").onclick = () => { location.href = "danse.html?v=3&finale=1"; };
+$("danser").onclick = () => { if (/[?&]libre=1/.test(location.search)) { location.href = "danse.html?v=4&libre=1"; return; } const a = new URLSearchParams(location.search).get("apres"); location.href = a ? "danse.html?v=4&finale=1&apres=" + encodeURIComponent(a) : "danse.html?v=3&finale=1"; };
 taille(); addEventListener("resize", taille); requestAnimationFrame(boucle);
 accueil({ titre: "Un cadeau pour toi\u00a0!", emoji: "🎁", texte: "Touche le cadeau pour l'ouvrir.", demarrer: async () => { Son.musique(); await Son.dire("cadeau_intro"); joue = true; } });
 </script>
