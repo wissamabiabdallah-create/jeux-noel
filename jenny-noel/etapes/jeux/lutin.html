@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b3d2e">
+<title>Jenny à Noël · le lutin qui se cache</title>
+<link rel="stylesheet" href="commun.css">
+<style>
+  #video{position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#1b2a4a}
+  #scene{position:fixed; inset:0; width:100%; height:100%; display:block; z-index:2}
+  #fleche{position:fixed; z-index:5; top:44%; font-size:76px; filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); pointer-events:none}
+  #fleche.gauche{left:8px; animation:gauche .9s ease-in-out infinite} #fleche.droite{right:8px; animation:droite .9s ease-in-out infinite}
+  @keyframes gauche{50%{transform:translateX(-10px)}} @keyframes droite{50%{transform:translateX(10px)}}
+  #etat{position:fixed; z-index:9; left:6px; right:6px; bottom:max(4px,env(safe-area-inset-bottom)); font:10px/1.3 ui-monospace,Menlo,monospace; color:#fff; text-shadow:0 0 3px #000; text-align:center; pointer-events:none}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="scene"></canvas>
+<div id="fleche" hidden>➡️</div>
+<div class="compteur" id="compteur"></div>
+<div id="etat"></div>
+<script src="commun.js"></script>
+<script>
+"use strict";
+versionJeu("v2");
+/* Un lutin se cache autour de Jenny, dans la vraie pièce (caméra de derrière).
+   Il tourne le téléphone pour le trouver, puis le touche pour l'attraper. Trois fois.
+   Sans capteurs ni caméra, le lutin apparaît à différents endroits de l'écran. */
+const TOTAL = 3, CHAMP_X = 20, CHAMP_Y = 32;   // ce que montre l'écran, en degrés, de chaque côté
+Son.charger(["lutin_intro", "lutin_cache", "lutin_cache2", "lutin_cache3", "lutin_droite", "lutin_gauche", "lutin_fin", ...NOMBRES]);
+const c = $("scene"), x = c.getContext("2d"), v = $("video");
+let W = 0, H = 0, R = 1;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); }
+taille(); addEventListener("resize", taille);
+
+/* ---------- caméra de derrière (comme l'étape 1 : relancée si l'iPhone la met en pause) ---------- */
+let flux = null, pauses = 0;
+async function ouvrirCamera() {
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    v.srcObject = flux; await v.play().catch(() => {});
+    v.addEventListener("pause", () => { pauses++; if (flux && flux.getVideoTracks()[0].readyState === "live") v.play().catch(() => {}); });
+    setInterval(() => { if (flux && v.paused && flux.getVideoTracks()[0].readyState === "live") v.play().catch(() => {}); }, 700);
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ---------- où regarde le téléphone ---------- */
+let cap = null, haut = null, cap0 = null, capteur = false, dir = null;
+const enrouler = a => ((a + 540) % 360) - 180, RAD = Math.PI / 180;
+// direction où regarde la caméra de derrière, calculée avec les trois angles du téléphone
+// (le seul angle « alpha » saute quand le téléphone est tenu debout : c'est ce qui faisait bouger le lutin)
+addEventListener("deviceorientation", e => {
+  if (e.alpha == null || !Number.isFinite(e.alpha) || !Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+  capteur = true;
+  const a = e.alpha * RAD, b = e.beta * RAD, g = e.gamma * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cg = Math.cos(g), sg = Math.sin(g);
+  const v = [-ca * sg - sa * sb * cg, -sa * sg + ca * sb * cg, -cb * cg];
+  if (!dir) dir = v; else for (let i = 0; i < 3; i++) dir[i] += (v[i] - dir[i]) * 0.18;   // lissage
+});
+function majRegard() {
+  if (!dir) return;
+  const n = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+  cap = Math.atan2(dir[0], dir[1]) / RAD; haut = Math.asin(Math.max(-1, Math.min(1, dir[2] / n))) / RAD;
+}
+
+/* ---------- le lutin, dessiné en formes ---------- */
+function dessinerLutin(px, py, s, t, o) {
+  x.save(); x.translate(px, py); x.scale(o.zoom, o.zoom);
+  // halo magique
+  const h = x.createRadialGradient(0, -s * 0.5, 0, 0, -s * 0.5, s * 0.95); h.addColorStop(0, "rgba(255,240,170,.55)"); h.addColorStop(1, "rgba(255,240,170,0)");
+  x.fillStyle = h; x.beginPath(); x.arc(0, -s * 0.5, s * 0.95, 0, 7); x.fill();
+  x.lineCap = "round"; x.lineJoin = "round";
+  // jambes et chaussures pointues
+  x.fillStyle = "#c62828"; x.fillRect(-s * 0.16, -s * 0.2, s * 0.11, s * 0.2); x.fillStyle = "#2e7d32"; x.fillRect(s * 0.05, -s * 0.2, s * 0.11, s * 0.2);
+  x.fillStyle = "#5d4037"; x.beginPath(); x.ellipse(-s * 0.14, 0, s * 0.12, s * 0.05, 0, 0, 7); x.ellipse(s * 0.14, 0, s * 0.12, s * 0.05, 0, 0, 7); x.fill();
+  // tunique verte avec ceinture
+  x.fillStyle = "#2e7d32"; x.beginPath(); x.moveTo(-s * 0.24, -s * 0.18); x.lineTo(-s * 0.18, -s * 0.55); x.lineTo(s * 0.18, -s * 0.55); x.lineTo(s * 0.24, -s * 0.18);
+  for (let i = 0; i <= 6; i++) x.lineTo(s * 0.24 - i * s * 0.08, -s * 0.18 + (i % 2 ? s * 0.06 : 0)); x.fill();
+  x.fillStyle = "#3e2723"; x.fillRect(-s * 0.2, -s * 0.33, s * 0.4, s * 0.05); x.fillStyle = "#ffd54a"; x.fillRect(-s * 0.04, -s * 0.34, s * 0.08, s * 0.07);
+  // bras : un qui salue
+  const sal = Math.sin(t * 8) * 0.5;
+  x.strokeStyle = "#2e7d32"; x.lineWidth = s * 0.08;
+  x.beginPath(); x.moveTo(-s * 0.17, -s * 0.5); x.lineTo(-s * 0.32, -s * 0.3); x.stroke();
+  x.save(); x.translate(s * 0.17, -s * 0.5); x.rotate(-1.9 + sal); x.beginPath(); x.moveTo(0, 0); x.lineTo(s * 0.2, 0); x.stroke(); x.fillStyle = "#ffcc9a"; x.beginPath(); x.arc(s * 0.24, 0, s * 0.05, 0, 7); x.fill(); x.restore();
+  x.fillStyle = "#ffcc9a"; x.beginPath(); x.arc(-s * 0.33, -s * 0.28, s * 0.05, 0, 7); x.fill();
+  // col blanc à pointes
+  x.fillStyle = "#ffffff"; x.beginPath(); for (let i = 0; i <= 6; i++) { const a = Math.PI * (i / 6); x.lineTo(-Math.cos(a) * s * 0.2, -s * 0.55 + (i % 2 ? s * 0.07 : 0)); } x.fill();
+  // tête, oreilles pointues, joues
+  x.fillStyle = "#ffcc9a"; x.beginPath(); x.moveTo(-s * 0.17, -s * 0.72); x.lineTo(-s * 0.3, -s * 0.8); x.lineTo(-s * 0.16, -s * 0.66); x.moveTo(s * 0.17, -s * 0.72); x.lineTo(s * 0.3, -s * 0.8); x.lineTo(s * 0.16, -s * 0.66); x.fill();
+  x.beginPath(); x.arc(0, -s * 0.7, s * 0.17, 0, 7); x.fill();
+  x.fillStyle = "rgba(255,120,120,.45)"; x.beginPath(); x.arc(-s * 0.1, -s * 0.65, s * 0.04, 0, 7); x.arc(s * 0.1, -s * 0.65, s * 0.04, 0, 7); x.fill();
+  const cligne = (t % 3.5) < 0.12;
+  x.fillStyle = "#3e2723";
+  if (cligne) { x.fillRect(-s * 0.09, -s * 0.73, s * 0.06, s * 0.012); x.fillRect(s * 0.03, -s * 0.73, s * 0.06, s * 0.012); }
+  else { x.beginPath(); x.arc(-s * 0.06, -s * 0.73, s * 0.025, 0, 7); x.arc(s * 0.06, -s * 0.73, s * 0.025, 0, 7); x.fill(); }
+  x.strokeStyle = "#3e2723"; x.lineWidth = s * 0.018; x.beginPath(); x.arc(0, -s * 0.66, s * 0.06, 0.3, Math.PI - 0.3); x.stroke();
+  // bonnet rouge à pointe avec grelot
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.moveTo(-s * 0.19, -s * 0.8); x.quadraticCurveTo(-s * 0.05, -s * 1.25, s * 0.35, -s * 1.12); x.quadraticCurveTo(s * 0.12, -s * 1.02, s * 0.19, -s * 0.8); x.fill();
+  x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(0, -s * 0.8, s * 0.21, s * 0.05, 0, 0, 7); x.fill();
+  x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(s * 0.36, -s * 1.1, s * 0.05, 0, 7); x.fill();
+  x.restore();
+}
+
+/* ---------- le jeu ---------- */
+let haut0 = 0, pris = 0, joue = false, lutin = null, temps = 0, avant = performance.now(), dernierDit = 0, saute = false;
+function majCompteur() { $("compteur").innerHTML = Array.from({ length: TOTAL }, (_, i) => '<span class="' + (i < pris ? "plein" : "") + '">🧝</span>').join(""); }
+majCompteur();
+function cacher(devant) {
+  if (capteur && cap != null) {
+    const ici = cap - (cap0 || 0);
+    const dec = devant ? hasard(-6, 6) : (Math.random() < 0.5 ? -1 : 1) * hasard(30, 60);
+    lutin = { yaw: ici + dec, pitch: hasard(-12, 6), zoom: 0.01, age: 0 };
+  } else lutin = { ecran: [hasard(0.2, 0.8), hasard(0.35, 0.75)], zoom: 0.01, age: 0 };
+}
+function ouEst() {
+  if (!lutin) return null;
+  if (lutin.ecran) return { px: lutin.ecran[0] * W, py: lutin.ecran[1] * H, vu: true };
+  const dx = enrouler(lutin.yaw - (cap - (cap0 || 0))), dy = lutin.pitch - (haut - (haut0 || 0));
+  return { px: W / 2 + dx / CHAMP_X * W / 2, py: H * 0.55 - dy / CHAMP_Y * H / 2, vu: Math.abs(dx) < CHAMP_X * 0.85 && Math.abs(dy) < CHAMP_Y * 0.9, dx };
+}
+c.addEventListener("pointerdown", async e => {
+  if (!joue || saute || !lutin) return;
+  const p = ouEst(), s = taille_lutin();
+  if (!p || !p.vu || Math.abs(e.clientX - p.px) > s * 0.55 || e.clientY < p.py - s * 1.3 || e.clientY > p.py + s * 0.2) return;
+  saute = true; pris++; majCompteur(); Fete.eclat(p.px, p.py - s * 0.5, 34); Son.magie();
+  lutin.part = true;
+  await Son.dire(NOMBRES[pris - 1]);
+  if (pris >= TOTAL) { Son.arreterMusique(); lutin = null; await victoire({ phrase: "lutin_fin", emoji: "🧝" }); return; }
+  cacher(false); dernierDit = temps;
+  await Son.dire(unDe(["lutin_cache", "lutin_cache2", "lutin_cache3"]));
+  saute = false;
+});
+const taille_lutin = () => Math.min(W * 0.36, 180);
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  x.clearRect(0, 0, W, H);
+  if (!flux) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1b2a4a"); g.addColorStop(1, "#3d5a8a"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  majRegard();
+  const p = ouEst(), f = $("fleche");
+  if (lutin && p) {
+    lutin.age += dt;
+    lutin.zoom = lutin.part ? Math.max(0.01, lutin.zoom - dt * 4) : Math.min(1, lutin.zoom + dt * 3);
+    if (p.vu) { f.hidden = true; dessinerLutin(p.px, p.py, taille_lutin(), temps, lutin); }
+    else {
+      f.hidden = false; const droite = p.dx > 0; f.textContent = droite ? "➡️" : "⬅️"; f.className = droite ? "droite" : "gauche";
+      if (joue && !saute && temps - dernierDit > 7) { dernierDit = temps; Son.dire(droite ? "lutin_droite" : "lutin_gauche"); }
+    }
+  } else f.hidden = true;
+  if (n - (window.__e || 0) > 500) { window.__e = n; $("etat").textContent = "capteur " + (capteur ? "oui" : "non") + " · cap " + (cap == null ? "–" : enrouler(cap - (cap0 || 0)).toFixed(0) + "°") + " · lutin " + (lutin && lutin.yaw != null ? lutin.yaw.toFixed(0) + "°" : "–") + " · caméra " + (flux ? (v.paused ? "en pause" : "ok") : "non") + " · pauses " + pauses + " · " + pris + "/" + TOTAL; }
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+accueil({
+  titre: "Le lutin qui se cache", emoji: "🧝",
+  texte: "Un petit lutin se cache autour de toi. Tourne le téléphone pour le trouver, puis touche-le pour l'attraper !",
+  besoin: { mouvement: true },
+  demarrer: async () => {
+    await ouvrirCamera();
+    await pause(400);
+    majRegard(); cap0 = cap; haut0 = haut; Son.musique(); joue = true; cacher(true); dernierDit = temps;
+    await Son.dire("lutin_intro");
+  }
+});
+</script>
+</body>
+</html>

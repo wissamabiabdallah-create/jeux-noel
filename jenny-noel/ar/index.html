@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#08241b">
+<title>Le sapin magique de Jenny</title>
+<!--
+  Réalité augmentée : moteur 8th Wall, © 2026 Niantic Spatial, Inc. Tous droits réservés.
+  Utilisé sous la licence « XR Engine License Agreement » de Niantic Spatial (texte complet : xr/LICENSE.txt),
+  fourni « tel quel », sans aucune garantie (voir la section sur l'exclusion de garanties de cette licence).
+  three.js © 2010-2023 three.js authors, licence MIT (three-LICENSE.txt).
+-->
+<style>
+  :root{--or:#ffd54a; --rouge:#e53935; --vert:#0b3d2e}
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+  html,body{margin:0; height:100%; overflow:hidden; background:#000; font-family:"Chalkboard SE","Comic Sans MS","Trebuchet MS",system-ui,sans-serif; color:#fffdf6; touch-action:none; overscroll-behavior:none}
+  #camerafeed{position:fixed; left:0; top:0; display:block}
+  .ecran{position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom)); text-align:center; transition:opacity .6s}
+  .ecran.cache{opacity:0; pointer-events:none}
+  #accueil{background:radial-gradient(circle at 50% 30%, #1f6b4f 0%, #0b3d2e 45%, #041a12 100%)}
+  #accueil h1{margin:0; font-size:clamp(34px,10vw,60px); line-height:1.05; color:var(--or); text-shadow:0 4px 0 #8a5a00, 0 10px 24px rgba(0,0,0,.5)}
+  #accueil h1 span{display:block; font-size:.55em; color:#fff; text-shadow:0 3px 0 var(--rouge)}
+  #accueil p{margin:0; font-size:20px; max-width:440px; line-height:1.35; opacity:.95}
+  #commencer{width:min(60vw,250px); height:min(60vw,250px); border:none; border-radius:50%; background:radial-gradient(circle at 40% 35%, #ff6b6b, var(--rouge) 60%, #8e1010); box-shadow:0 12px 0 #6d0b0b, 0 20px 40px rgba(0,0,0,.5); font-size:min(28vw,120px); color:#fff; animation:respire 1.8s ease-in-out infinite}
+  #commencer:active{transform:translateY(8px); box-shadow:0 4px 0 #6d0b0b}
+  @keyframes respire{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+  #neige{position:fixed; inset:0; pointer-events:none; z-index:11}
+  #chargement{background:rgba(4,26,18,.85); z-index:12}
+  #chargement .flocon{font-size:70px; animation:tourne 2.4s linear infinite}
+  @keyframes tourne{to{transform:rotate(360deg)}}
+  #bandeau{position:fixed; z-index:5; left:50%; top:max(14px,env(safe-area-inset-top)); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.62); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); font-size:20px; line-height:1.3; text-align:center; box-shadow:0 6px 20px rgba(0,0,0,.35); transition:opacity .4s}
+  #bandeau.cache{opacity:0}
+  #barre{position:fixed; z-index:5; left:0; right:0; bottom:calc(max(6px,env(safe-area-inset-bottom)) + 58px); display:flex; justify-content:center; align-items:flex-end; gap:16px; pointer-events:none}
+  #barre button{pointer-events:auto; border:none; border-radius:50%; color:#fff; box-shadow:0 6px 0 rgba(0,0,0,.35), 0 10px 22px rgba(0,0,0,.35)}
+  #planter{width:96px; height:96px; font-size:52px; background:radial-gradient(circle at 40% 35%, #4caf50, #1b5e20)}
+  #planter:active{transform:translateY(5px)}
+  #planter:disabled{filter:grayscale(1) brightness(.7)}
+  #recentrer{width:58px; height:58px; font-size:28px; background:rgba(0,0,0,.45)}
+  #compte{position:fixed; z-index:5; right:12px; top:calc(max(14px,env(safe-area-inset-top)) + 70px); font-size:26px; background:rgba(0,0,0,.4); border-radius:18px; padding:4px 12px; display:none}
+  #credits{position:fixed; z-index:6; left:8px; right:8px; bottom:max(2px,env(safe-area-inset-bottom)); font:9px/1.25 system-ui,sans-serif; color:rgba(255,255,255,.75); text-shadow:0 0 3px #000; text-align:center; pointer-events:auto}
+  #credits a{color:inherit}
+  #reseau{font:10px/1.3 ui-monospace,Menlo,monospace; display:block; margin-top:2px}
+  #erreur{background:rgba(4,26,18,.95); z-index:20; display:none}
+  #erreur.visible{display:flex}
+  #erreur .boite{background:#fffdf6; color:#222; border-radius:24px; padding:22px; max-width:440px; font:18px/1.45 system-ui,sans-serif}
+  #erreur button{margin-top:14px; padding:14px 20px; border:none; border-radius:18px; background:#2e7d32; color:#fff; font-size:20px; font-weight:bold}
+</style>
+</head>
+<body>
+<canvas id="camerafeed"></canvas>
+<canvas id="neige"></canvas>
+
+<div id="accueil" class="ecran">
+  <h1>Le sapin magique<span>de Jenny</span></h1>
+  <p>Pointe le téléphone vers le sol, et plante un sapin dans la maison. Il restera à sa place, même quand tu bouges !</p>
+  <button id="commencer" aria-label="Commencer">🎄</button>
+</div>
+<div id="chargement" class="ecran cache"><div class="flocon">❄️</div><p>Je prépare la magie…</p></div>
+
+<div id="bandeau" class="cache"></div>
+<div id="compte"></div>
+<div id="barre"><button id="recentrer" aria-label="Recommencer">🔄</button><button id="planter" aria-label="Planter un sapin" disabled>🎄</button></div>
+<div id="credits">Réalité augmentée : moteur 8th Wall © 2026 Niantic Spatial, Inc. Tous droits réservés. Utilisé sous la <a href="xr/LICENSE.txt" target="_blank">licence XR Engine de Niantic Spatial</a>, fourni sans garantie. three.js : licence MIT.<span id="reseau"></span></div>
+
+<div id="erreur" class="ecran"><div class="boite"><div style="font-size:54px">📷</div><div id="erreurTexte"></div><button id="erreurBouton">🔄 Réessayer</button></div></div>
+
+<script src="three.min.js"></script>
+<script src="xr/xr.js" async data-preload-chunks="slam"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NOM = "Mâyèze"; // le prénom écrit pour la voix française
+
+/* ---------------- voix et sons ---------------- */
+const Voix = {
+  fr: null,
+  init() {
+    if (!("speechSynthesis" in window)) return;
+    const choisir = () => {
+      const vs = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().startsWith("fr"));
+      this.fr = vs.find(v => ["Amélie", "Audrey", "Thomas", "Marie"].some(n => v.name.includes(n))) || vs.find(v => v.lang.replace("_", "-") === "fr-FR") || vs[0] || null;
+    };
+    choisir(); speechSynthesis.onvoiceschanged = choisir;
+  },
+  dire(t) {
+    if (!("speechSynthesis" in window)) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t.split("{p}").join(NOM)); u.lang = "fr-FR"; if (this.fr) u.voice = this.fr; u.rate = 0.95; u.pitch = 1.15;
+    speechSynthesis.speak(u);
+  }
+};
+Voix.init();
+const Son = {
+  ctx: null,
+  debloquer() { try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === "suspended") this.ctx.resume(); } catch (e) {} },
+  note(f, t0, d, type = "sine", vol = 0.15) {
+    if (!this.ctx) return; const t = this.ctx.currentTime + t0, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + d + 0.05);
+  },
+  magie() { [784, 988, 1175, 1568, 1976, 2349, 3136].forEach((f, i) => this.note(f, i * 0.06, 0.7, "triangle", 0.09)); this.note(392, 0, 1.2, "sine", 0.08); },
+  cloche() { [1318, 1760, 2637].forEach((f, i) => this.note(f, i * 0.09, 1.1, "sine", 0.1)); }
+};
+
+/* ---------------- neige de l'accueil ---------------- */
+const neige = $("neige"), nc = neige.getContext("2d"); let flocons = [], neigeActive = true;
+function tailleNeige() { neige.width = innerWidth * devicePixelRatio; neige.height = innerHeight * devicePixelRatio; }
+tailleNeige(); addEventListener("resize", tailleNeige);
+for (let i = 0; i < 90; i++) flocons.push({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 3, v: 0.02 + Math.random() * 0.05, o: Math.random() * 6 });
+(function tomber(t) {
+  nc.clearRect(0, 0, neige.width, neige.height);
+  if (neigeActive) {
+    nc.fillStyle = "rgba(255,255,255,.85)";
+    for (const f of flocons) { f.y += f.v / 60; if (f.y > 1.02) f.y = -0.02; const x = (f.x + Math.sin(t / 1500 + f.o) * 0.02) * neige.width; nc.beginPath(); nc.arc(x, f.y * neige.height, f.r * devicePixelRatio, 0, 7); nc.fill(); }
+  }
+  requestAnimationFrame(tomber);
+})(0);
+
+/* ---------------- ce que la page contacte (pour vérifier que rien ne part ailleurs) ---------------- */
+function majReseau() {
+  const hotes = new Set([location.host]);
+  for (const r of performance.getEntriesByType("resource")) { try { hotes.add(new URL(r.name).host); } catch (e) {} }
+  const autres = [...hotes].filter(h => h && h !== location.host);
+  $("reseau").textContent = "Connexions : " + location.host + (autres.length ? " + " + autres.join(", ") : " seulement");
+}
+setInterval(majReseau, 3000); majReseau();
+
+/* ---------------- erreurs claires ---------------- */
+function montrerErreur(texte) { $("erreurTexte").innerHTML = texte; $("erreur").classList.add("visible"); $("chargement").classList.add("cache"); }
+$("erreurBouton").onclick = () => location.reload();
+
+/* ---------------- la scène 3D ---------------- */
+let scene, camera, renderer, sol, reticule, sapins = [], horloge = 0, pret = false, suivi = false;
+const MAX_SAPINS = 3, raycaster = new THREE.Raycaster(), centre = new THREE.Vector2(0, 0);
+
+// une petite tache de lumière ronde pour les paillettes
+let texPaillette = null;
+function texturePaillette() {
+  if (texPaillette) return texPaillette;
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d");
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.3, "rgba(255,245,200,.8)"); g.addColorStop(1, "rgba(255,245,200,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); texPaillette = new THREE.CanvasTexture(c); return texPaillette;
+}
+// un beau sapin : trois étages, boules qui brillent, guirlande qui clignote, étoile dorée, neige au pied
+function fabriquerSapin() {
+  const g = new THREE.Group();
+  const vert = new THREE.MeshStandardMaterial({ color: 0x0f5a28, roughness: 0.8, flatShading: true });
+  const etages = [[0.62, 0.62, 0.42], [0.5, 0.55, 0.78], [0.36, 0.48, 1.1]];
+  for (const [r, h, y] of etages) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), vert); c.position.y = y; c.castShadow = true; g.add(c); }
+  const tronc = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.25, 10), new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.9 }));
+  tronc.position.y = 0.12; tronc.castShadow = true; g.add(tronc);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.18, 16), new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.5, metalness: 0.2 }));
+  pot.position.y = 0.09; pot.castShadow = true; g.add(pot);
+  // boules
+  const couleurs = [0xe53935, 0xffd54a, 0x42a5f5, 0xab47bc, 0xffffff];
+  g.userData.boules = [];
+  for (let i = 0; i < 16; i++) {
+    const et = etages[i % 3], a = i * 2.39, h = Math.random() * 0.75, y = et[2] - et[1] / 2 + 0.06 + h * et[1] * 0.75, r = et[0] * (1 - (y - (et[2] - et[1] / 2)) / et[1]) + 0.02;
+    const m = new THREE.MeshStandardMaterial({ color: couleurs[i % 5], emissive: couleurs[i % 5], emissiveIntensity: 0.25, roughness: 0.2, metalness: 0.5 });
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), m); b.position.set(Math.cos(a) * r, y, Math.sin(a) * r); g.add(b); g.userData.boules.push(b);
+  }
+  // guirlande en spirale
+  g.userData.lumieres = [];
+  for (let i = 0; i < 40; i++) {
+    const t = i / 40, y = 0.18 + t * 1.15, r = 0.6 * (1 - t) + 0.05, a = t * Math.PI * 7;
+    const m = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), m); l.position.set(Math.cos(a) * r, y, Math.sin(a) * r); g.add(l); g.userData.lumieres.push(l);
+  }
+  // étoile
+  const forme = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.07 : 0.16, a = i / 10 * Math.PI * 2 + Math.PI / 2; if (i === 0) forme.moveTo(Math.cos(a) * r, Math.sin(a) * r); else forme.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  forme.closePath();
+  const etoile = new THREE.Mesh(new THREE.ExtrudeGeometry(forme, { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2 }),
+    new THREE.MeshStandardMaterial({ color: 0xffd54a, emissive: 0xffb300, emissiveIntensity: 0.8, metalness: 0.6, roughness: 0.25 }));
+  etoile.position.y = 1.43; g.add(etoile); g.userData.etoile = etoile;
+  const lueur = new THREE.PointLight(0xffd54a, 0.9, 2.5); lueur.position.y = 1.4; g.add(lueur);
+  // neige au pied
+  const neigeSol = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.85 }));
+  neigeSol.rotation.x = -Math.PI / 2; neigeSol.position.y = 0.005; neigeSol.receiveShadow = true; g.add(neigeSol);
+  // paillettes autour
+  const n = 60, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const a = Math.random() * 7, r = 0.3 + Math.random() * 0.6; pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = Math.random() * 1.7; pos[i * 3 + 2] = Math.sin(a) * r; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const paillettes = new THREE.Points(geo, new THREE.PointsMaterial({ map: texturePaillette(), color: 0xfff8c4, size: 0.07, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  g.add(paillettes); g.userData.paillettes = paillettes;
+  g.userData.ne = horloge; g.userData.saut = 0;
+  return g;
+}
+
+function initScene() {
+  ({ scene, camera, renderer } = XR8.Threejs.xrScene());
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.55));
+  const soleil = new THREE.DirectionalLight(0xffffff, 0.7); soleil.position.set(2, 6, 3); soleil.castShadow = true;
+  soleil.shadow.mapSize.set(1024, 1024); Object.assign(soleil.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 20 }); scene.add(soleil);
+  // le sol (invisible, mais il reçoit l'ombre des sapins)
+  sol = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.3 }));
+  sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; scene.add(sol);
+  // le rond qui montre où le sapin va pousser
+  reticule = new THREE.Group();
+  const anneau = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.4, 48), new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+  anneau.rotation.x = -Math.PI / 2; reticule.add(anneau);
+  const point = new THREE.Mesh(new THREE.CircleGeometry(0.08, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+  point.rotation.x = -Math.PI / 2; point.position.y = 0.002; reticule.add(point);
+  reticule.visible = false; scene.add(reticule);
+  // la caméra commence à 3 unités du sol : le sol est à y = 0
+  camera.position.set(0, 3, 0);
+  XR8.XrController.updateCameraProjectionMatrix({ origin: camera.position, facing: camera.quaternion });
+}
+
+function surSol() {
+  raycaster.setFromCamera(centre, camera);
+  const h = raycaster.intersectObject(sol);
+  return h.length && h[0].distance < 25 ? h[0].point : null;
+}
+
+function planter() {
+  if (!pret || sapins.length >= MAX_SAPINS) return;
+  const p = surSol(); if (!p) { Voix.dire("Pointe le téléphone vers le sol, {p} !"); return; }
+  if (sapins.some(s => s.position.distanceTo(p) < 1.2)) { Voix.dire("Il y a déjà un sapin ici ! Tourne-toi un peu pour en planter un autre."); bandeau("Tourne-toi un peu pour planter ailleurs ↪️", 3000); return; }
+  const s = fabriquerSapin(); s.position.copy(p); s.rotation.y = Math.random() * Math.PI * 2; s.scale.setScalar(0.001);
+  scene.add(s); sapins.push(s); Son.magie();
+  majCompte();
+  const phrases = ["Waouh ! Un sapin magique a poussé !", "Encore un sapin ! Il est magnifique !", "Trois sapins ! C'est une vraie forêt de Noël !"];
+  Voix.dire(phrases[sapins.length - 1]);
+  setTimeout(() => bandeau(sapins.length < MAX_SAPINS ? "Marche autour du sapin : il reste à sa place ! 🎄" : "Touche un sapin pour le faire danser ✨"), 2500);
+}
+function majCompte() { const c = $("compte"); c.style.display = sapins.length ? "block" : "none"; c.textContent = "🎄".repeat(sapins.length) + "·".repeat(MAX_SAPINS - sapins.length); $("planter").disabled = sapins.length >= MAX_SAPINS || !suivi; }
+let bandeauMinuteur = null;
+function bandeau(t, ms = 0) { const b = $("bandeau"); b.textContent = t; b.classList.remove("cache"); clearTimeout(bandeauMinuteur); if (ms) bandeauMinuteur = setTimeout(() => b.classList.add("cache"), ms); }
+
+// toucher un sapin le fait sauter et briller
+$("camerafeed").addEventListener("pointerdown", e => {
+  if (!pret || !sapins.length) return;
+  const v = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(v, camera);
+  const touche = raycaster.intersectObjects(sapins, true)[0];
+  if (touche) { let s = touche.object; while (s.parent && !sapins.includes(s)) s = s.parent; s.userData.saut = 1; Son.cloche(); }
+});
+
+function animer(dt) {
+  horloge += dt;
+  // le rond suit le sol, au centre de l'écran
+  const p = suivi && sapins.length < MAX_SAPINS ? surSol() : null;
+  reticule.visible = !!p;
+  if (p) { reticule.position.copy(p); const k = 1 + Math.sin(horloge * 4) * 0.08; reticule.scale.set(k, 1, k); }
+  for (const s of sapins) {
+    const age = horloge - s.userData.ne;
+    // pousse avec un petit rebond
+    const t = Math.min(1, age / 1.1), e = t < 1 ? 1 - Math.pow(1 - t, 3) * Math.cos(t * Math.PI * 2.5) : 1;
+    const saut = s.userData.saut > 0 ? Math.sin((1 - s.userData.saut) * Math.PI) : 0;
+    s.userData.saut = Math.max(0, s.userData.saut - dt * 1.6);
+    s.scale.setScalar(Math.max(0.001, e) * (1 + saut * 0.15));
+    s.position.y = (s.userData.y0 ?? (s.userData.y0 = s.position.y)) + saut * 0.35;
+    s.rotation.y += dt * (0.15 + saut * 4);
+    s.userData.etoile.rotation.y += dt * 1.5;
+    s.userData.lumieres.forEach((l, i) => l.material.color.setHSL(((horloge * 0.2 + i / 40) % 1), 0.85, 0.7 + 0.2 * Math.sin(horloge * 5 + i)));
+    s.userData.boules.forEach((b, i) => b.material.emissiveIntensity = 0.2 + 0.25 * (0.5 + 0.5 * Math.sin(horloge * 3 + i)));
+    s.userData.paillettes.rotation.y -= dt * 0.4; s.userData.paillettes.material.opacity = 0.6 + 0.3 * Math.sin(horloge * 6);
+  }
+}
+
+/* ---------------- le moteur de réalité augmentée ---------------- */
+let avant = performance.now();
+const modulePerso = {
+  name: "sapinmagique",
+  onStart: () => { initScene(); pret = true; $("chargement").classList.add("cache"); bandeau("Regarde le sol et bouge doucement le téléphone… 📱"); Voix.dire("Regarde le sol, et bouge doucement le téléphone !"); },
+  onUpdate: ({ processCpuResult }) => {
+    const n = performance.now(), dt = Math.min(0.05, (n - avant) / 1000); avant = n;
+    const r = processCpuResult && processCpuResult.reality;
+    const etat = r && r.trackingStatus;
+    const ok = !r || etat === "NORMAL" || etat === undefined;
+    if (ok && !suivi && pret) { suivi = true; majCompte(); if (!sapins.length) { bandeau("Le rond jaune montre où le sapin va pousser. Touche 🎄 !"); Voix.dire("Tu vois le rond jaune ? Touche le sapin vert en bas pour planter un sapin magique !"); } }
+    if (pret) animer(dt);
+  },
+  onCameraStatusChange: ({ status }) => {
+    if (status === "failed") montrerErreur("<b>La caméra ne s'ouvre pas.</b><br><br>Sur l'iPhone : <b>Réglages</b> › <b>Safari</b> › <b>Appareil photo</b> : <b>Autoriser</b>. Puis touche Réessayer.");
+  },
+  onException: e => { console.warn(e); montrerErreur("<b>La magie n'a pas pu démarrer.</b><br><br>Ouvre ce lien dans <b>Safari</b> sur l'iPhone, puis touche Réessayer.<br><small style='color:#888'>" + String(e && (e.message || e)).slice(0, 120) + "</small>"); }
+};
+
+// la toile de la caméra doit faire toute la taille de l'écran (sinon l'iPhone n'affiche l'image que dans un coin)
+function remplirEcran() {
+  const c = $("camerafeed"), dpr = Math.min(window.devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  c.style.width = w + "px"; c.style.height = h + "px";
+  const lw = Math.round(w * dpr), lh = Math.round(h * dpr);
+  if (c.width !== lw || c.height !== lh) { c.width = lw; c.height = lh; }
+}
+addEventListener("resize", remplirEcran);
+const modulePleinEcran = { name: "pleinecran", onAttach: remplirEcran, onStart: remplirEcran, onDeviceOrientationChange: () => setTimeout(remplirEcran, 300), onVideoSizeChange: remplirEcran };
+
+function demarrerXR() {
+  remplirEcran();
+  XR8.XrController.configure({ disableWorldTracking: false, enableVps: false });
+  XR8.addCameraPipelineModules([
+    modulePleinEcran,
+    XR8.GlTextureRenderer.pipelineModule(),
+    XR8.Threejs.pipelineModule(),
+    XR8.XrController.pipelineModule(),
+    modulePerso
+  ]);
+  XR8.run({ canvas: $("camerafeed"), allowedDevices: XR8.XrConfig.device().MOBILE });
+}
+
+$("commencer").onclick = async () => {
+  Son.debloquer(); Voix.dire("C'est parti, {p} !");
+  // les capteurs de mouvement doivent être demandés pendant l'appui (iPhone)
+  const demandes = [];
+  try { if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === "function") demandes.push(DeviceMotionEvent.requestPermission().catch(() => "denied")); } catch (e) {}
+  try { if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function") demandes.push(DeviceOrientationEvent.requestPermission().catch(() => "denied")); } catch (e) {}
+  const rep = await Promise.all(demandes);
+  if (rep.includes("denied")) { montrerErreur("<b>Les capteurs de mouvement sont refusés.</b><br><br>Ferme Safari complètement, rouvre ce lien et touche <b>Autoriser</b> quand l'iPhone le demande."); return; }
+  $("accueil").classList.add("cache"); $("chargement").classList.remove("cache"); neigeActive = false;
+  const lancer = () => { try { demarrerXR(); } catch (e) { modulePerso.onException(e); } };
+  if (window.XR8) lancer(); else window.addEventListener("xrloaded", lancer, { once: true });
+  setTimeout(() => { if (!window.XR8) montrerErreur("<b>Le moteur ne se charge pas.</b><br><br>Vérifie la connexion internet, puis touche Réessayer."); }, 20000);
+};
+$("planter").onclick = () => { Son.debloquer(); planter(); };
+$("recentrer").onclick = () => {
+  for (const s of sapins) scene.remove(s); sapins = []; majCompte();
+  try { XR8.XrController.recenter(); } catch (e) {}
+  Voix.dire("On recommence ! Regarde le sol.");
+};
+</script>
+</body>
+</html>

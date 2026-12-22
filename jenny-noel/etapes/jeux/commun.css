@@ -1,0 +1,48 @@
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+html,body{margin:0; height:100%; overflow:hidden; background:#06122e; color:#fff; font-family:"Chalkboard SE","Avenir Next Rounded","Comic Sans MS",system-ui,sans-serif; touch-action:none; overscroll-behavior:none}
+#accueilJeu{position:fixed; inset:0; z-index:30; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:22px; text-align:center;
+  background:radial-gradient(ellipse at 50% 25%, #2b4a9a 0%, #142a66 45%, #06122e 100%); transition:opacity .5s, transform .5s}
+#accueilJeu.parti{opacity:0; transform:scale(1.08); pointer-events:none}
+.titreJeu h1{margin:4px 0 8px; font-size:clamp(30px,9vw,46px); line-height:1.1; color:#ffe082; text-shadow:0 3px 0 #b8860b, 0 8px 22px rgba(0,0,0,.5)}
+.titreJeu p{margin:0 auto; font-size:19px; line-height:1.4; max-width:400px; opacity:.92}
+.grosEmoji{font-size:96px; filter:drop-shadow(0 8px 18px rgba(0,0,0,.45)); animation:flotte 2.6s ease-in-out infinite}
+@keyframes flotte{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-10px) rotate(3deg)}}
+#jouer{padding:20px 46px; border:none; border-radius:999px; font:bold 28px system-ui,sans-serif; color:#fff; background:linear-gradient(#ff5a52,#d32f2f); box-shadow:0 7px 0 #8e1c1c, 0 14px 30px rgba(0,0,0,.45); animation:respire 1.6s ease-in-out infinite}
+#jouer:active{transform:translateY(5px); box-shadow:0 2px 0 #8e1c1c}
+@keyframes respire{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+#aideJeu{min-height:1em; font:16px system-ui,sans-serif; opacity:.85; max-width:380px}
+#feteToile{position:fixed; inset:0; width:100%; height:100%; z-index:40; pointer-events:none}
+#victoire{position:fixed; inset:0; z-index:35; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:rgba(6,18,46,.55); animation:apparait .5s}
+#victoire .trophee{font-size:120px; animation:saute 1s ease-in-out infinite; filter:drop-shadow(0 0 30px rgba(255,213,74,.8))}
+#victoire h2{margin:0; font-size:44px; color:#ffe082; text-shadow:0 3px 0 #b8860b}
+#rejouer{margin-top:10px; padding:16px 34px; border:none; border-radius:999px; font:bold 24px system-ui,sans-serif; color:#0b3d2e; background:#fff; box-shadow:0 6px 0 rgba(0,0,0,.3)}
+@keyframes apparait{from{opacity:0}to{opacity:1}}
+@keyframes saute{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-16px) scale(1.05)}}
+.compteur{position:fixed; z-index:10; left:50%; top:max(12px,env(safe-area-inset-top)); transform:translateX(-50%); display:flex; gap:6px; padding:8px 14px; border-radius:999px; background:rgba(0,0,0,.28); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px)}
+.compteur span{font-size:26px; opacity:.28; filter:grayscale(1); transition:all .35s cubic-bezier(.3,1.8,.5,1)}
+.compteur span.plein{opacity:1; filter:none; transform:scale(1.18)}
+.maison{position:fixed; z-index:12; left:12px; top:max(10px,env(safe-area-inset-top)); width:50px; height:50px; border:none; border-radius:50%; background:rgba(0,0,0,.3); font-size:24px}
+
+/* cartes : l'accueil et la victoire sont dans une vraie boîte, bien rangée */
+.carteJeu{position:relative; width:min(92vw,420px); display:flex; flex-direction:column; align-items:center; gap:16px; padding:30px 22px 24px; border-radius:30px;
+  background:linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.07)); border:2px solid rgba(255,255,255,.28);
+  box-shadow:0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.35); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
+.carteJeu .grosEmoji{margin-top:-74px; font-size:88px}
+.carteJeu .titreJeu h1{font-size:clamp(26px,7.6vw,38px); text-wrap:balance}
+.carteJeu .titreJeu p{font-size:18px; padding:12px 14px; border-radius:18px; background:rgba(0,0,0,.22); text-wrap:pretty}
+.carteVictoire{padding-top:20px}
+.carteVictoire .trophee{margin-top:-80px}
+#victoire h2{white-space:nowrap; font-size:clamp(32px,10vw,44px)}
+/* compteurs en haut : toujours sur une seule ligne */
+.compteur{white-space:nowrap; flex-wrap:nowrap; width:max-content; max-width:calc(100vw - 16px); align-items:center}
+.compteur > *{flex:none}
+#aideJeu:empty{display:none}
+
+/* question Oui / Non */
+.question{position:fixed; inset:0; z-index:70; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(5,12,35,.72)}
+.question .titreJeu h1{font-size:26px}
+.ouiNon{display:flex; gap:14px; justify-content:center; margin-top:6px}
+.ouiNon button{min-width:110px; padding:14px 22px; border:none; border-radius:22px; font:bold 24px system-ui,sans-serif; color:#fff}
+.ouiNon .oui{background:#e53935; box-shadow:0 5px 0 #9e1f1c}
+.ouiNon .non{background:#2e7d32; box-shadow:0 5px 0 #1b4d1f}
+.ouiNon button:active{transform:translateY(3px); box-shadow:none}

@@ -1,0 +1,3 @@
+MediaPipe Tasks Vision 0.10.14 (Google, licence Apache 2.0) et le modèle « pose_landmarker_lite ».
+Ces fichiers sont copiés ici pour que l'analyse de la pose se fasse dans le téléphone, sans service extérieur.
+Rien n'est enregistré ni envoyé : chaque image de la caméra est analysée puis oubliée.

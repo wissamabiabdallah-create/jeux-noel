@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b3d2e">
+<title>Jenny à Noël · la chasse aux couleurs</title>
+<link rel="stylesheet" href="commun.css">
+<style>
+  #video{position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#1b2a4a}
+  #scene{position:fixed; inset:0; width:100%; height:100%; display:block; z-index:2; pointer-events:none}
+  #but{position:fixed; z-index:5; left:50%; top:calc(max(12px,env(safe-area-inset-top)) + 64px); transform:translateX(-50%); display:flex; align-items:center; gap:12px; padding:10px 22px 10px 12px; border-radius:999px; background:rgba(255,255,255,.92); color:#1b2a4a; font:bold 26px system-ui,sans-serif; box-shadow:0 8px 24px rgba(0,0,0,.3); transition:transform .3s}
+  #but .pastille{width:46px; height:46px; border-radius:50%; box-shadow:inset 0 -4px 0 rgba(0,0,0,.18), 0 0 0 4px #fff, 0 0 0 6px rgba(0,0,0,.12)}
+  #photo{position:fixed; z-index:5; left:50%; bottom:calc(max(18px,env(safe-area-inset-bottom)) + 24px); transform:translateX(-50%); width:96px; height:96px; border:none; border-radius:50%; background:#fff; font-size:46px; box-shadow:0 0 0 7px rgba(255,255,255,.45), 0 10px 26px rgba(0,0,0,.35)}
+  #photo:active{transform:translateX(-50%) scale(.92)}
+  #etat{position:fixed; z-index:9; left:6px; right:6px; bottom:max(4px,env(safe-area-inset-bottom)); font:10px/1.3 ui-monospace,Menlo,monospace; color:#fff; text-shadow:0 0 3px #000; text-align:center; pointer-events:none}
+  .secoue{animation:secoue .45s}
+  @keyframes secoue{20%,60%{transform:translateX(calc(-50% - 10px))}40%,80%{transform:translateX(calc(-50% + 10px))}}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<canvas id="scene"></canvas>
+<div class="compteur" id="compteur" style="background:none;-webkit-backdrop-filter:none;backdrop-filter:none"></div>
+<div id="but" hidden><span class="pastille" id="pastille"></span><span id="nomCouleur"></span></div>
+<button id="photo" hidden aria-label="C'est cette couleur">📸</button>
+<div id="etat"></div>
+<script src="commun.js"></script>
+<script>
+"use strict";
+versionJeu("v2");
+/* Je dis une couleur ; Jenny cherche un objet de cette couleur, le met dans le rond et touche l'appareil photo.
+   La page lit seulement le petit carré au centre de l'image, une fois, quand il touche le bouton. Rien n'est gardé. */
+const COULEURS = [
+  { k: "rouge", nom: "Rouge", hex: "#e53935", ok: h => h < 18 || h > 335 },
+  { k: "bleu", nom: "Bleu", hex: "#1e88e5", ok: h => h > 190 && h < 255 },
+  { k: "vert", nom: "Vert", hex: "#43a047", ok: h => h > 75 && h < 170 },
+  { k: "jaune", nom: "Jaune", hex: "#fdd835", ok: h => h > 40 && h < 70 }
+];
+const TOTAL = COULEURS.length;
+Son.charger(["coul_intro", "coul_fin", ...COULEURS.flatMap(c => ["coul_" + c.k, "oui_" + c.k, "non_" + c.k])]);
+const c = $("scene"), x = c.getContext("2d"), v = $("video");
+let W = 0, H = 0, R = 1;
+function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); }
+taille(); addEventListener("resize", taille);
+
+let flux = null, pauses = 0;
+async function ouvrirCamera() {
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    v.srcObject = flux; await v.play().catch(() => {});
+    v.addEventListener("pause", () => { pauses++; if (flux && flux.getVideoTracks()[0].readyState === "live") v.play().catch(() => {}); });
+    setInterval(() => { if (flux && v.paused && flux.getVideoTracks()[0].readyState === "live") v.play().catch(() => {}); }, 700);
+    return true;
+  } catch (e) { return false; }
+}
+function hsv(r, g, b) { r /= 255; g /= 255; b /= 255; const M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; let h = 0; if (d) { if (M === r) h = ((g - b) / d) % 6; else if (M === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, M ? d / M : 0, M]; }
+const toile = document.createElement("canvas"); toile.width = toile.height = 16;
+// part du carré central (celui du rond) qui a la bonne couleur ; null si la caméra ne marche pas
+function lireCouleur(test) {
+  if (!flux || !v.videoWidth) return null;
+  try {
+    const t = toile.getContext("2d", { willReadFrequently: true });
+    // le rond fait 34 % de la largeur de l'écran ; on cherche la même zone dans l'image de la caméra (affichée en « cover »)
+    const k = Math.max(W / v.videoWidth, H / v.videoHeight), cote = (W * 0.24) / k;
+    t.drawImage(v, v.videoWidth / 2 - cote / 2, v.videoHeight / 2 - cote / 2, cote, cote, 0, 0, 16, 16);
+    const d = t.getImageData(0, 0, 16, 16).data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) { const [h, s, l] = hsv(d[i], d[i + 1], d[i + 2]); if (s > 0.38 && l > 0.2 && test(h)) n++; }
+    return n / 256;
+  } catch (e) { return null; }
+}
+
+/* ---------- le rond, qui prend la couleur cherchée ---------- */
+let tour = 0, joue = false, occupe = false, rates = 0, temps = 0, avant = performance.now(), anneau = 0, derniereLecture = "–";
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  x.clearRect(0, 0, W, H);
+  if (!flux) { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1b2a4a"); g.addColorStop(1, "#3d5a8a"); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+  if (joue && tour < TOTAL) {
+    const col = COULEURS[ordre[tour]], cx = W / 2, cy = H / 2, r = W * 0.17 * (1 + Math.sin(temps * 3) * 0.04);
+    // assombrir autour du rond pour qu'on le voie bien
+    x.lineWidth = 10; x.strokeStyle = col.hex; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke();
+    x.lineWidth = 3; x.strokeStyle = "rgba(255,255,255,.9)"; x.beginPath(); x.arc(cx, cy, r + 9, 0, 7); x.stroke();
+    // petites étoiles qui tournent autour
+    for (let i = 0; i < 8; i++) { const a = temps * 0.8 + i / 8 * Math.PI * 2, px = cx + Math.cos(a) * (r + 26), py = cy + Math.sin(a) * (r + 26); x.fillStyle = i % 2 ? "#ffffff" : col.hex; x.beginPath(); for (let j = 0; j < 10; j++) { const rr = j % 2 ? 2.5 : 6, b = j / 10 * Math.PI * 2; x.lineTo(px + Math.cos(b) * rr, py + Math.sin(b) * rr); } x.fill(); }
+    if (anneau > 0) { anneau -= dt; x.globalAlpha = Math.max(0, anneau); x.lineWidth = 16; x.strokeStyle = "#ffffff"; x.beginPath(); x.arc(cx, cy, r * (1.6 - anneau * 0.6), 0, 7); x.stroke(); x.globalAlpha = 1; }
+  }
+  if (n - (window.__e || 0) > 500) { window.__e = n; $("etat").textContent = "caméra " + (flux ? (v.paused ? "en pause" : "ok " + v.videoWidth + "×" + v.videoHeight) : "non") + " · pauses " + pauses + " · dernière lecture " + derniereLecture + " · " + tour + "/" + TOTAL; }
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+const ordre = COULEURS.map((c, i) => i).sort(() => Math.random() - 0.5);
+function majCompteur() { $("compteur").innerHTML = COULEURS.map((c, i) => '<span class="' + (i < tour ? "plein" : "") + '" style="display:inline-block;width:26px;height:26px;border-radius:50%;background:' + (i < tour ? COULEURS[ordre[i]].hex : "rgba(255,255,255,.5)") + ';filter:none;opacity:1;box-shadow:0 0 0 3px #fff"></span>').join(""); }
+majCompteur();
+async function lancer() {
+  const col = COULEURS[ordre[tour]]; rates = 0;
+  $("pastille").style.background = col.hex; $("nomCouleur").textContent = col.nom; $("but").hidden = false;
+  await Son.dire("coul_" + col.k);
+}
+$("photo").onclick = async () => {
+  if (!joue || occupe || tour >= TOTAL) return; occupe = true;
+  Son.note(1800, 0.06, 0, "square", 0.04); Son.note(1200, 0.08, 0.05, "square", 0.03); anneau = 1;   // clic de l'appareil photo
+  const col = COULEURS[ordre[tour]], part = lireCouleur(col.ok);
+  derniereLecture = part == null ? "pas d'image" : Math.round(part * 100) + " %";
+  const bon = part === null || part > 0.2, aide = rates >= 2;
+  if (bon || aide) {
+    Fete.eclat(W / 2, H / 2, 40, [col.hex, "#ffffff", "#ffd54a"]); Son.clochette(tour * 2);
+    tour++; majCompteur();
+    await Son.dire("oui_" + col.k);
+    if (tour >= TOTAL) { Son.arreterMusique(); $("but").hidden = true; $("photo").hidden = true; await victoire({ phrase: "coul_fin", emoji: "🎨" }); return; }
+    await lancer();
+  } else {
+    rates++; Son.rate(); const b = $("but"); b.classList.remove("secoue"); void b.offsetWidth; b.classList.add("secoue");
+    await Son.dire("non_" + col.k);
+  }
+  occupe = false;
+};
+
+accueil({
+  titre: "La chasse aux couleurs", emoji: "🎨",
+  texte: "Je te dis une couleur. Trouve un objet de cette couleur, mets-le dans le rond, puis touche l'appareil photo.",
+  demarrer: async () => {
+    await ouvrirCamera();
+    Son.musique(); joue = true; $("photo").hidden = false;
+    await Son.dire("coul_intro"); await lancer();
+  }
+});
+</script>
+</body>
+</html>

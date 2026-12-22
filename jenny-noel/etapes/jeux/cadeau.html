@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#5a3b2e">
+<title>Jenny à Noël · le cadeau</title>
+<link rel="stylesheet" href="commun.css">
+<style>#scene{position:fixed; inset:0; width:100%; height:100%; display:block}
+#danser{position:fixed; z-index:6; left:50%; bottom:calc(max(20px,env(safe-area-inset-bottom)) + 40px); transform:translateX(-50%); white-space:nowrap; padding:18px 30px; border:none; border-radius:26px; background:#e53935; color:#fff; font-size:24px; font-weight:bold; box-shadow:0 6px 0 #9e1f1c}
+[hidden]{display:none !important}</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<button id="danser" hidden>🧸 Danser avec l'ourson</button>
+<script src="commun.js"></script>
+<script src="dessins.js"></script>
+<script>
+"use strict";
+versionJeu("v3");
+/* Le cadeau de la fin : Jenny touche le grand cadeau trois fois, il s'ouvre, un nounours en sort et l'invite à danser. */
+Son.charger(["cadeau_intro", "cadeau_ourson"]);
+const c = $("scene"), x = c.getContext("2d");
+let W = 0, H = 0, temps = 0, avant = performance.now(), touches = 0, secoue = 0, ouvert = 0, joue = false;
+function taille() { const r = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; x.setTransform(r, 0, 0, r, 0, 0); }
+function nounours(px, py, s, t, pose, joie) {
+  x.save(); x.translate(px, py);
+  const danse = pose === "danse", balance = danse ? Math.sin(t * 6) * 0.12 : Math.sin(t * 2) * 0.03;
+  x.rotate(balance); x.translate(0, danse ? -Math.abs(Math.sin(t * 6)) * s * 0.06 : 0);
+  const fourrure = (rx, ry, ex, ey, c1 = "#b07a4f", c2 = "#7a4f2e") => { const g = x.createRadialGradient(rx - ex * 0.3, ry - ey * 0.3, 1, rx, ry, Math.max(ex, ey)); g.addColorStop(0, c1); g.addColorStop(1, c2); x.fillStyle = g; x.beginPath(); x.ellipse(rx, ry, ex, ey, 0, 0, 7); x.fill(); };
+  // jambes (écartées pour l'étoile)
+  const ecart = pose === "etoile" ? 0.3 : 0.17;
+  x.save(); x.translate(-s * ecart, s * 0.42); x.rotate(pose === "etoile" ? 0.35 : 0); fourrure(0, 0, s * 0.13, s * 0.18); fourrure(0, s * 0.12, s * 0.09, s * 0.06, "#f1d3b3", "#d9b28d"); x.restore();
+  x.save(); x.translate(s * ecart, s * 0.42); x.rotate(pose === "etoile" ? -0.35 : 0); fourrure(0, 0, s * 0.13, s * 0.18); fourrure(0, s * 0.12, s * 0.09, s * 0.06, "#f1d3b3", "#d9b28d"); x.restore();
+  // bras selon la pose
+  const angle = side => {
+    if (pose === "bras") return side * 0.25 + Math.PI;          // en l'air
+    if (pose === "etoile") return side * 0.9 + Math.PI;         // en diagonale vers le haut
+    if (danse) return Math.PI + side * (0.6 + Math.sin(t * 6 + (side > 0 ? 0 : Math.PI)) * 0.9);
+    return side * 0.35;                                          // au repos, le long du corps
+  };
+  for (const side of [-1, 1]) { x.save(); x.translate(side * s * 0.27, -s * 0.05); x.rotate(angle(side)); fourrure(0, s * 0.2, s * 0.1, s * 0.22); fourrure(0, s * 0.36, s * 0.07, s * 0.06, "#f1d3b3", "#d9b28d"); x.restore(); }
+  // ventre et corps
+  fourrure(0, s * 0.12, s * 0.33, s * 0.38); fourrure(0, s * 0.18, s * 0.2, s * 0.24, "#f1d3b3", "#d9b28d");
+  // nœud papillon rouge
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.moveTo(0, -s * 0.2); x.lineTo(-s * 0.12, -s * 0.27); x.lineTo(-s * 0.12, -s * 0.13); x.closePath(); x.moveTo(0, -s * 0.2); x.lineTo(s * 0.12, -s * 0.27); x.lineTo(s * 0.12, -s * 0.13); x.closePath(); x.fill();
+  x.fillStyle = "#b71c1c"; x.beginPath(); x.arc(0, -s * 0.2, s * 0.035, 0, 7); x.fill();
+  // tête et oreilles
+  fourrure(-s * 0.22, -s * 0.62, s * 0.1, s * 0.1); fourrure(s * 0.22, -s * 0.62, s * 0.1, s * 0.1);
+  fourrure(-s * 0.22, -s * 0.62, s * 0.05, s * 0.05, "#f1d3b3", "#d9b28d"); fourrure(s * 0.22, -s * 0.62, s * 0.05, s * 0.05, "#f1d3b3", "#d9b28d");
+  fourrure(0, -s * 0.44, s * 0.27, s * 0.24);
+  fourrure(0, -s * 0.37, s * 0.12, s * 0.09, "#f1d3b3", "#d9b28d");
+  x.fillStyle = "#3e2723"; x.beginPath(); x.ellipse(0, -s * 0.41, s * 0.045, s * 0.032, 0, 0, 7); x.fill();
+  x.strokeStyle = "#3e2723"; x.lineWidth = s * 0.018; x.lineCap = "round"; x.beginPath(); x.arc(0, -s * 0.36, s * (joie ? 0.07 : 0.05), 0.3, Math.PI - 0.3); x.stroke();
+  const cligne = (t % 3) < 0.12;
+  if (joie || cligne) { [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.1, -s * 0.5, s * 0.035, Math.PI + 0.3, -0.3); x.stroke(); }); }
+  else { x.fillStyle = "#3e2723"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.1, -s * 0.5, s * 0.03, 0, 7); x.fill(); }); x.fillStyle = "#fff"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.1 + s * 0.01, -s * 0.51, s * 0.01, 0, 7); x.fill(); }); }
+  x.fillStyle = "rgba(255,120,120,.35)"; [-1, 1].forEach(k => { x.beginPath(); x.arc(k * s * 0.17, -s * 0.38, s * 0.04, 0, 7); x.fill(); });
+  // bonnet de Noël
+  x.fillStyle = "#d32f2f"; x.beginPath(); x.moveTo(-s * 0.2, -s * 0.6); x.quadraticCurveTo(0, -s * 0.95, s * 0.3, -s * 0.85); x.quadraticCurveTo(s * 0.18, -s * 0.72, s * 0.2, -s * 0.6); x.fill();
+  x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(0, -s * 0.6, s * 0.23, s * 0.055, 0, 0, 7); x.fill(); x.beginPath(); x.arc(s * 0.31, -s * 0.85, s * 0.05, 0, 7); x.fill();
+  x.restore();
+}
+
+const flocons = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), r: 1 + Math.random() * 2, v: 0.03 + Math.random() * 0.05 }));
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; temps += dt;
+  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#14245c"); g.addColorStop(0.65, "#3a5aa8"); g.addColorStop(0.65, "#e9eefc"); g.addColorStop(1, "#c5d0ec"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#fff"; for (const f of flocons) { f.y += f.v * dt; if (f.y > 1) f.y = 0; x.beginPath(); x.arc(f.x * W, f.y * H, f.r, 0, 7); x.fill(); }
+  const cx = W / 2, cy = H * 0.6, s = Math.min(W * 0.75, 320);
+  if (ouvert > 0) ouvert = Math.min(1, ouvert + dt * 0.8);
+  // le nounours sort du cadeau
+  if (ouvert > 0) { const k = Math.min(1, ouvert * 1.4), saut = Math.sin(Math.min(1, ouvert * 1.2) * Math.PI) * s * 0.15; nounours(cx, cy - s * 0.25 - k * s * 0.35 - saut, s * 0.55 * (0.4 + 0.6 * k), temps, ouvert >= 1 ? "danse" : "bras", ouvert >= 1); }
+  // le cadeau : il tremble quand on le touche, le couvercle s'envole à l'ouverture
+  x.save(); x.translate(cx, cy);
+  if (secoue > 0) { secoue = Math.max(0, secoue - dt * 2.5); x.rotate(Math.sin(temps * 40) * 0.08 * secoue); }
+  const b = s * 0.3;
+  const corps = () => { x.fillStyle = "#e53935"; x.fillRect(-b, -b * 0.6, b * 2, b * 1.7); x.fillStyle = "rgba(0,0,0,.18)"; x.fillRect(b * 0.4, -b * 0.6, b * 0.6, b * 1.7); x.fillStyle = "#ffd54a"; x.fillRect(-b * 0.15, -b * 0.6, b * 0.3, b * 1.7); x.fillRect(-b, b * 0.15, b * 2, b * 0.25); };
+  corps();
+  x.save(); if (ouvert > 0) { x.translate(b * 1.6 * ouvert, -b * 2.4 * ouvert); x.rotate(ouvert * 1.2); }
+  x.fillStyle = "#c62828"; x.fillRect(-b * 1.1, -b * 0.85, b * 2.2, b * 0.4); x.fillStyle = "#ffd54a"; x.fillRect(-b * 0.15, -b * 0.85, b * 0.3, b * 0.4);
+  x.beginPath(); x.ellipse(-b * 0.38, -b * 1.02, b * 0.38, b * 0.22, -0.5, 0, 7); x.ellipse(b * 0.38, -b * 1.02, b * 0.38, b * 0.22, 0.5, 0, 7); x.fill();
+  x.restore(); x.restore();
+  if (joue && !ouvert) { x.fillStyle = "rgba(255,255,255," + (0.4 + 0.3 * Math.sin(temps * 4)) + ")"; x.font = "bold 26px system-ui,sans-serif"; x.textAlign = "center"; x.fillText("👆 " + "●".repeat(touches) + "○".repeat(3 - touches), cx, H * 0.88); }
+  requestAnimationFrame(boucle);
+}
+c.addEventListener("pointerdown", async e => {
+  if (!joue || ouvert) return;
+  const cx = W / 2, cy = H * 0.6, s = Math.min(W * 0.75, 320);
+  if (Math.abs(e.clientX - cx) > s * 0.5 || Math.abs(e.clientY - cy) > s * 0.5) return;
+  touches++; secoue = 1; Son.clochette(touches * 2); Fete.eclat(e.clientX, e.clientY, 12);
+  if (touches >= 3) { ouvert = 0.001; Son.magie(); Fete.pluie(3000); Fete.eclat(cx, cy - s * 0.2, 40); await pause(1200); await Son.dire("cadeau_ourson"); $("danser").hidden = false; }
+});
+$("danser").onclick = () => { if (/[?&]libre=1/.test(location.search)) { location.href = "danse.html?v=4&libre=1"; return; } const a = new URLSearchParams(location.search).get("apres"); location.href = a ? "danse.html?v=4&finale=1&apres=" + encodeURIComponent(a) : "danse.html?v=3&finale=1"; };
+taille(); addEventListener("resize", taille); requestAnimationFrame(boucle);
+accueil({ titre: "Un cadeau pour toi\u00a0!", emoji: "🎁", texte: "Touche le cadeau pour l'ouvrir.", demarrer: async () => { Son.musique(); await Son.dire("cadeau_intro"); joue = true; } });
+</script>
+</body>
+</html>
