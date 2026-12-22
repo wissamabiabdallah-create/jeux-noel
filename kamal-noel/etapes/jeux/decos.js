@@ -98,12 +98,14 @@ const Decos = (() => {
     else boule(x, col || "#e53935", R);
   }
   // la collection gardée dans le téléphone entre la chasse et la décoration
-  const CLE = "kamal-collection";
+  // une page de test peut garder ses sauvegardes à part (window.PREFIXE), sinon ce sont celles de Kamal
+  let PRE = "kamal-"; try { PRE = window.PREFIXE || (window.parent !== window && window.parent.PREFIXE) || "kamal-"; } catch (e) {}
+  const CLE = PRE + "collection";
   function lire() { try { const c = JSON.parse(localStorage.getItem(CLE) || "null"); if (c && Array.isArray(c.objets)) return c; } catch (e) {} return { objets: [] }; }
   function ecrire(c) { try { localStorage.setItem(CLE, JSON.stringify(c)); } catch (e) {} }
   // « Mon sapin » : le sapin de Kamal, gardé dans le téléphone (monté ou pas, décorations posées et leur place)
   // et la réserve : ce qu'il a ramassé et pas encore accroché
-  const CLE_SAPIN = "kamal-mon-sapin", CLE_RESERVE = "kamal-reserve";
+  const CLE_SAPIN = PRE + "mon-sapin", CLE_RESERVE = PRE + "reserve";
   function monSapin() { try { const m = JSON.parse(localStorage.getItem(CLE_SAPIN) || "null"); if (m && Array.isArray(m.poses)) return m; } catch (e) {} return { monte: false, poses: [] }; }
   function garderSapin(m) { try { localStorage.setItem(CLE_SAPIN, JSON.stringify(m)); } catch (e) {} }
   function reserve() { try { const r = JSON.parse(localStorage.getItem(CLE_RESERVE) || "null"); if (Array.isArray(r)) return r; } catch (e) {} return []; }

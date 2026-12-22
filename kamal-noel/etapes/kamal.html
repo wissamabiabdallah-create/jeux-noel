@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Kamal à Noël · la chasse aux sapins</title>
 <!-- icône pour l'écran d'accueil de l'iPhone : le jeu s'ouvre alors en plein écran, sans la barre de Safari -->
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest-v8.webmanifest">
 <link rel="apple-touch-icon" href="icones/sapin-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -48,6 +48,7 @@
   #carte{position:relative; display:flex; flex-direction:column; align-items:stretch; gap:10px; width:min(94vw,440px); padding:16px 16px 14px; border-radius:30px; background:rgba(255,255,255,.1); border:2px solid rgba(255,255,255,.18); box-shadow:0 14px 34px rgba(0,0,0,.35); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
   #carte h1{margin:0; text-align:center; font-size:clamp(26px,8vw,36px); color:#ffe082; text-shadow:0 3px 0 #8a5a00}
   #carte h2{margin:0; text-align:center; font-size:20px; font-weight:600}
+  #finieTexte{margin:0; padding:10px 12px; border-radius:16px; background:rgba(0,0,0,.25); font-size:16.5px; line-height:1.4; text-align:center}
   #carte .gros{width:100%; padding:13px 18px; font-size:21px}
   #etapes{display:flex; flex-direction:column; gap:5px; padding:8px; border-radius:20px; background:rgba(0,0,0,.22)}
   .etape{display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:13px; background:rgba(255,255,255,.07); font-size:16.5px; line-height:1.2; text-align:left}
@@ -63,7 +64,17 @@
 
   #question .gros{margin:6px; min-width:120px}
   #commencer{background:#1e88e5; box-shadow:0 6px 0 #105ea8}
-  #bandeau{position:fixed; z-index:3; left:50%; top:max(14px,env(safe-area-inset-top)); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.65); font-size:21px; line-height:1.3; text-align:center; transition:opacity .4s}
+  /* la progression de la chasse : sapins 1 à 5, comme les stations d'un parcours */
+  #progres{position:fixed; z-index:3; left:50%; top:max(8px,env(safe-area-inset-top)); transform:translateX(-50%); display:flex; align-items:center; padding:6px 10px; border-radius:26px; background:rgba(4,26,18,.65); pointer-events:none}
+  #progres .pas{position:relative; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font:bold 18px system-ui,sans-serif; color:rgba(255,255,255,.75); background:rgba(255,255,255,.12); border:2px solid rgba(255,255,255,.35)}
+  #progres .pas.fait{background:#2e7d32; border-color:#a5d6a7; color:#fff; font-size:21px}
+  #progres .pas.ici{background:rgba(255,213,74,.25); border-color:#ffd54a; color:#ffe082; animation:pulse 1.4s ease-in-out infinite}
+  #progres .trait{width:12px; height:4px; border-radius:2px; background:rgba(255,255,255,.3)}
+  #progres .trait.fait{background:#a5d6a7}
+  #progres .fin{margin-left:6px; font-size:26px; filter:grayscale(.8) opacity(.6)}
+  #progres .fin.fait{filter:none; animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)} 50%{transform:scale(1.12)}}
+  #bandeau{position:fixed; z-index:3; left:50%; top:calc(max(8px,env(safe-area-inset-top)) + 60px); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.65); font-size:21px; line-height:1.3; text-align:center; transition:opacity .4s}
   #recommencer{position:fixed; z-index:3; right:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(0,0,0,.5); font-size:28px}
   #etat{position:fixed; z-index:3; pointer-events:none; left:8px; right:80px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 30px); font:12px/1.35 ui-monospace,Menlo,monospace; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:pre-wrap}
   #credits{position:fixed; z-index:3; left:8px; right:8px; bottom:max(2px,env(safe-area-inset-bottom)); font:9px/1.25 system-ui,sans-serif; color:rgba(255,255,255,.75); text-shadow:0 0 3px #000; text-align:center}
@@ -87,7 +98,7 @@
   @keyframes pousse{0%,100%{transform:translateX(0)}50%{transform:translateX(10px)}}
   #fleche.gauche{animation-direction:reverse}
   #compteur{position:fixed; z-index:3; right:14px; top:calc(max(14px,env(safe-area-inset-top)) + 118px); padding:8px 16px; border-radius:20px; background:rgba(4,26,18,.65); font-size:28px; font-weight:bold}
-  #panier{position:fixed; z-index:3; left:10px; top:calc(max(14px,env(safe-area-inset-top)) + 118px); display:flex; gap:6px; padding:6px 10px; border-radius:20px; background:rgba(4,26,18,.65); font-size:20px; font-weight:bold; align-items:center}
+  #panier{position:fixed; z-index:3; left:10px; top:calc(max(8px,env(safe-area-inset-top)) + 162px); display:flex; gap:6px; padding:6px 10px; border-radius:20px; background:rgba(4,26,18,.65); font-size:20px; font-weight:bold; align-items:center}
   #panier span{display:flex; align-items:center; gap:2px}
   #panier canvas{width:30px; height:30px}
   #gain{position:fixed; z-index:6; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; pointer-events:none}
@@ -123,7 +134,8 @@
 <div id="accueil" class="ecran" hidden>
   <div id="carte">
     <h1>🎄 Kamal à Noël</h1>
-    <h2>Bonjour Kamal ! 👋</h2>
+    <h2 id="salut">Bonjour Kamal ! 👋</h2>
+    <p id="finieTexte" hidden>La chasse aux sapins est finie&nbsp;! 🎉<br>Tes décorations sont à toi : mets-les sur ton sapin quand tu veux.<br>Pour jouer encore, commence une nouvelle chasse.</p>
     <div id="etapes"></div>
     <button id="continuer" class="gros" hidden>▶️ Continuer</button>
     <button id="commencer" class="gros">✨ Nouvelle partie</button>
@@ -139,6 +151,7 @@
 <div id="question" class="ecran" hidden><div class="boite"><div id="questionEmoji" style="font-size:54px">❓</div><p id="questionTexte"></p><button id="questionOui" class="gros">Oui</button> <button id="questionNon" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">Non</button></div></div>
 <div id="fleche" hidden>➡️</div>
 <div id="compteur" hidden>🎄 0</div>
+<div id="progres" hidden></div>
 <div id="panier" hidden></div>
 <div id="gain" hidden><div class="carte"><canvas width="300" height="300"></canvas><p></p></div></div>
 <button id="decorer" class="gros" hidden>🎄 Décorer mon sapin</button>
@@ -164,7 +177,7 @@ const note = ev => { journal.push(t() + " s : " + ev); if (journal.length > 9) j
 
 /* ---------- son et voix (fichiers joués comme la cloche : c'est ce qui marche sur l'iPhone) ---------- */
 let ctx = null;
-const VOIX = ["bonjour", "parti", "recommence", "chasse_debut", "chasse_cache", "chasse_gauche", "chasse_droite", "chasse_derriere", "chasse_trouve", "chasse_trouve2", "chasse_marche", "chasse_touche", "ramasse_intro", "chasse_fin", "acc_cloche", "acc_noeud", "acc_canne", "acc_pomme", "acc_coeur", "acc_cadeau", "chasse_fin4"], fichiers = {}, tampons = {};
+const VOIX = ["fin_accueil", "bonjour", "parti", "recommence", "chasse_debut", "chasse_cache", "chasse_gauche", "chasse_droite", "chasse_derriere", "chasse_trouve", "chasse_trouve2", "chasse_marche", "chasse_touche", "ramasse_intro", "chasse_fin", "acc_cloche", "acc_noeud", "acc_canne", "acc_pomme", "acc_coeur", "acc_cadeau", "chasse_fin4"], fichiers = {}, tampons = {};
 for (const k of VOIX) fichiers[k] = fetch("voix/" + k + ".mp3").then(r => r.arrayBuffer()).catch(() => null);
 function debloquerSon() {
   try { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); for (const k of VOIX) tampon(k); } ctx.resume(); } catch (e) { return; }   // les voix sont décodées d'avance
@@ -341,7 +354,7 @@ function suivreSapin(dt) {
   else if (!aLEcran && horloge - derniereAide > 7 && !sourceVoix) aide();   // il ne le voit toujours pas : on redit où regarder
 }
 async function trouve() {
-  phase = "trouve"; trouves++; $("compteur").textContent = "🎄 " + trouves; $("compteur").hidden = false; garderPartie();
+  phase = "trouve"; trouves++; garderPartie(); majProgres();
   note("sapin trouvé n° " + trouves); magie(); bandeau("🎉 Bravo ! Tu as trouvé un sapin !");
   await dire(trouves === 1 ? "chasse_trouve" : "chasse_trouve2");
   if (phase !== "trouve") return;
@@ -417,6 +430,14 @@ let enPause = false, collection = { objets: [] }, deco = null, decosVues = 0, in
 function iconeCanvas(forme, col, taille = 60) { const c = document.createElement("canvas"); c.width = c.height = taille; const x = c.getContext("2d"); x.translate(taille / 2, taille * 0.56); Decos.dessiner(x, forme, col, taille * 0.24); return c; }
 /* ---------- la partie est gardée dans le téléphone : on peut la continuer plus tard ---------- */
 const CLE_PARTIE = "kamal-partie";
+function majProgres() {
+  const p = $("progres"); let h = "";
+  for (let i = 0; i < NB_SAPINS; i++) {
+    if (i) h += '<span class="trait' + (i <= trouves ? " fait" : "") + '"></span>';
+    h += '<span class="pas' + (i < trouves ? " fait" : i === trouves ? " ici" : "") + '">' + (i < trouves ? "🎄" : i + 1) + "</span>";
+  }
+  p.innerHTML = h + '<span class="fin' + (trouves >= NB_SAPINS ? " fait" : "") + '">🎁</span>'; p.hidden = !chasse && phase !== "fin";
+}
 function garderPartie(fini = false) { try { localStorage.setItem(CLE_PARTIE, JSON.stringify({ trouves, objets: collection.objets, fini, quand: Date.now() })); } catch (e) {} }
 function lirePartie() { try { const p = JSON.parse(localStorage.getItem(CLE_PARTIE) || "null"); if (p && !p.fini && p.trouves > 0 && Date.now() - p.quand < 3 * 864e5) return p; } catch (e) {} return null; }
 const NOMS_JEUX = { traineau: ["🛷", "Le traîneau"], boules: ["⛄", "Les boules de neige"], memoire: ["🃏", "Le jeu de mémoire"], rennes: ["🦌", "Les rennes"], "pere-noel": ["🎅", "Le Père Noël"] };
@@ -426,7 +447,10 @@ function majAccueil() {
   const p = lirePartie(), finie = !p && partieFinie(), n = finie ? NB_SAPINS : p ? p.trouves : 0, b = $("continuer");
   b.hidden = !p; if (p) b.textContent = "▶️ Continuer (🎄 " + p.trouves + " / " + NB_SAPINS + ")";
   $("commencer").textContent = p || finie ? "✨ Nouvelle partie" : "▶️ Commencer la chasse";
-  $("cadeauAccueil").hidden = !finie;
+  $("cadeauAccueil").hidden = true;   // version 8 : une chasse finie ne se continue pas ; on en commence une nouvelle
+  $("etapes").hidden = finie;
+  $("salut").textContent = finie ? "Bravo Kamal ! Tu as trouvé les " + NB_SAPINS + " sapins ! 🏆" : "Bonjour Kamal ! 👋"; $("finieTexte").hidden = !finie;
+  if (finie) $("commencer").textContent = "🔄 Nouvelle chasse";
   $("etapes").innerHTML = JEUX.slice(0, NB_SAPINS).map((j, i) => {
     const [ic, nom] = NOMS_JEUX[j.id] || ["🎄", j.id], cl = i < n ? "faite" : i === n && p ? "prochaine" : "attente";
     return '<div class="etape ' + cl + '"><span class="ic">' + ic + '</span><span class="nom">' + (i + 1) + ". " + nom + '</span><span class="st">' + (i < n ? "✅" : i === n && p ? "▶️" : "🎄") + "</span></div>";
@@ -491,11 +515,11 @@ async function gagnerAccessoire() {
   bandeau("🚶 Marche dans la maison, un autre sapin va apparaître"); dire("chasse_marche");
 }
 function finChasse() {
-  garderPartie(true); phase = "fin"; chasse = false; enleverDeco(); $("fleche").hidden = true;
+  garderPartie(true); phase = "fin"; chasse = false; majProgres(); enleverDeco(); $("fleche").hidden = true;
   bandeau("🎉 Tu as trouvé " + NB_SAPINS + " sapins !"); magie(); dire(NB_SAPINS === 5 ? "chasse_fin" : "chasse_fin4"); $("decorer").hidden = false; $("cadeauFin").hidden = false; $("decorer").style.bottom = "calc(max(16px,env(safe-area-inset-bottom)) + 130px)"; note("fin de la chasse : " + collection.objets.length + " objets");
 }
 $("decorer").onclick = () => ouvrirMonSapin();
-$("cadeauFin").onclick = () => { location.href = "jeux/cadeau.html?v=3"; };
+$("cadeauFin").onclick = () => { location.href = "jeux/cadeau.html?v=4&apres=fin"; };
 /* ---------- « Mon sapin » : toujours ouvert, par-dessus la chasse (la caméra se met en pause) ---------- */
 let phaseAvant = "";
 function ouvrirMonSapin() {
@@ -531,7 +555,9 @@ const moduleJeu = {
   onStart: () => {
     initScene(); pret = true; camDebut = performance.now(); note("caméra ouverte");
     $("autorisation").hidden = true; majAccueil(); $("accueil").hidden = false;
-    dire("bonjour");
+    // version 8 : « Recommencer la chasse » depuis la page de fin : la nouvelle chasse part tout de suite
+    if (/[?&]recommencer=1/.test(location.search)) { history.replaceState(null, "", location.pathname); lancerChasse(null); (async () => { await dire("parti"); dire("chasse_debut"); })(); }
+    else dire(!lirePartie() && partieFinie() ? "fin_accueil" : "bonjour");
   },
   onUpdate: ({ processCpuResult }) => {
     const n = performance.now(), dt = Math.min(0.05, (n - avant) / 1000); avant = n;
@@ -594,16 +620,17 @@ function lancerChasse(reprise) {
   debloquerSon(); $("accueil").hidden = true; $("recommencer").hidden = false; $("monSapin").hidden = false; $("cadeauFin").hidden = true;
   if (sapin) jeter(sapin); sapin = null; enleverDeco(); $("decorer").hidden = true; $("gain").hidden = true; $("fleche").hidden = true;
   trouves = reprise ? reprise.trouves : 0; collection = { objets: reprise ? reprise.objets : [] }; majPanier();
-  $("compteur").textContent = "🎄 " + trouves; $("compteur").hidden = !trouves;
-  chasse = true; phase = "debut"; tempsMarche = 0; garderPartie();
+  $("compteur").hidden = true;
+  chasse = true; phase = "debut"; tempsMarche = 0; garderPartie(); majProgres();
   bandeau("🚶 Marche dans la maison et cherche les sapins !"); note(reprise ? "partie continuée (" + trouves + " sapins)" : "nouvelle chasse");
 }
 $("commencer").onclick = async () => {
   debloquerSon();
+  if (!lirePartie() && partieFinie() && !(await demander("Recommencer une nouvelle chasse ?<br><small>Tu as déjà trouvé tous les sapins. Tes décorations restent à toi.</small>", "🔄"))) return;
   if (lirePartie() && !(await demander("Commencer une nouvelle partie ?<br><small>La chasse en cours sera effacée. Les décorations de ton sapin restent.</small>", "✨"))) return;
   lancerChasse(null); await dire("parti"); dire("chasse_debut");
 };
-$("cadeauAccueil").onclick = () => { location.href = "jeux/cadeau.html?v=3"; };
+$("cadeauAccueil").onclick = () => { location.href = "jeux/cadeau.html?v=4&apres=fin"; };
 $("continuer").onclick = async () => { const p = lirePartie(); lancerChasse(p); dire("chasse_marche"); };
 // la petite maison : revenir à l'accueil (la partie reste gardée)
 $("recommencer").onclick = () => { debloquerSon(); $("maison").hidden = false; };
@@ -612,7 +639,7 @@ $("maisonOui").onclick = () => {
   $("maison").hidden = true;
   chasse = false; phase = ""; if (sapin) jeter(sapin); sapin = null; enleverDeco();
   $("fleche").hidden = true; $("bandeau").hidden = true; $("gain").hidden = true; $("recommencer").hidden = true; $("monSapin").hidden = true; $("decorer").hidden = true; $("cadeauFin").hidden = true;
-  majAccueil(); $("accueil").hidden = false; note("retour à l'accueil");
+  $("progres").hidden = true; majAccueil(); $("accueil").hidden = false; note("retour à l'accueil");
 };
 // la ligne d'état (pour les essais) : cachée ; ?essai dans l'adresse, ou 5 touches sur la ligne des crédits, pour la voir
 if (/[?&]essai/.test(location.search)) $("etat").classList.remove("cache");

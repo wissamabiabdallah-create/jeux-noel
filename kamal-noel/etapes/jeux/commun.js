@@ -159,6 +159,12 @@ const Fond = {
   }
 };
 const $ = id => document.getElementById(id);
+// jeu ouvert depuis la page de fin (« rejouer un jeu ») : un bouton pour y revenir
+if (/[?&]libre=1/.test(location.search)) setTimeout(() => {
+  if (document.getElementById("retourChasse")) return;   // Mon sapin a déjà son bouton
+  const b = document.createElement("button"); b.className = "maison"; b.textContent = "↩️"; b.setAttribute("aria-label", "Retour à la page de fin");
+  b.style.zIndex = 60; b.onclick = () => { location.href = "fin.html?v=1"; }; document.body.appendChild(b);
+}, 0);
 function versionJeu(v) { const d = document.createElement("div"); d.textContent = v; d.style.cssText = "position:fixed;z-index:50;right:6px;top:max(4px,env(safe-area-inset-top));font:10px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.7);text-shadow:0 0 3px #000;pointer-events:none"; document.body.appendChild(d); }
 const hasard = (a, b) => a + Math.random() * (b - a);
 const unDe = l => l[Math.floor(Math.random() * l.length)];

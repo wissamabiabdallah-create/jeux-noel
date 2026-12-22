@@ -32,7 +32,7 @@ const ETAPES = [
   { nom: "etoile", voix: "danse_etoile", texte: "⭐ Fais une étoile !", tenir: 1.2 },
   { nom: "danse", voix: "danse_tourne", texte: "💃 Danse ! Bouge les bras !", danse: 6 }
 ];
-Son.charger(["musique_danse", "danse_intro", "danse_bras", "danse_etoile", "danse_tourne", "danse_bien", "danse_voir", "danse_fin"]);
+Son.charger(["musique_danse", "fin_bravo", "pn_hohoho", "danse_intro", "danse_bras", "danse_etoile", "danse_tourne", "danse_bien", "danse_voir", "danse_fin"]);
 const c = $("scene"), x = c.getContext("2d"), v = $("video");
 let W = 0, H = 0, R = 1;
 function taille() { R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * R; c.height = H * R; x.setTransform(R, 0, 0, R, 0, 0); }
@@ -129,7 +129,7 @@ function squelette(p) {
 
 /* la musique de la danse : « Jingle Bells » (Pierpont, 1857, domaine public), arrangement dansant fait pour ce jeu.
    Elle tourne en boucle, assez fort, et baisse toute seule quand la voix parle. */
-const FINALE = new URLSearchParams(location.search).has("finale");
+const FINALE = new URLSearchParams(location.search).has("finale"), APRES = new URLSearchParams(location.search).get("apres");
 let sourceDanse = null;
 async function musiqueDanse() {
   const b = await Son.tampon("musique_danse"); if (!b || !Son.ctx) { Son.musique(); return; }
@@ -150,7 +150,9 @@ async function suivante() {
     joue = false; $("consigne").hidden = true; arreterMusiqueDanse();
     await victoire({ phrase: "danse_fin", emoji: "🧸" });
     // à la fin de la grande danse, on revient tout seul à la page d'accueil du jeu
-    if (FINALE) { await pause(2500); location.href = "../kamal.html"; }
+    // version 8 : « Bravo, tu as terminé la chasse », puis la page de fin (rejouer ou recommencer)
+    if (FINALE && APRES === "fin") { await pause(800); await Son.dire("fin_bravo"); await Son.dire("pn_hohoho"); await pause(600); location.href = "fin.html?v=1"; }
+    else if (FINALE) { await pause(2500); location.href = "../kamal.html"; }
     return;
   }
   Object.assign(E, { ok: false, tenu: 0, danse: 0, prec: null, fini: false, dit: false, debut: temps });
