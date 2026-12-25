@@ -52,8 +52,10 @@ const JEUX_LIBRES = [
 ];
 $("jeux").innerHTML = JEUX_LIBRES.map(([u, e, n]) => '<button class="tuile" data-u="' + u + '"><span>' + e + "</span>" + n + "</button>").join("");
 document.querySelectorAll(".tuile").forEach(b => b.onclick = () => { location.href = b.dataset.u + "&libre=1"; });
-$("recommencer").onclick = () => { location.href = "../mayez-v8.html?recommencer=1"; };
-$("accueilLien").onclick = () => { location.href = "../mayez-v8.html"; };
+// la page principale : la version téléphone, ou la version tablette si on vient d'elle
+let PAGE = "mayez-v8.html"; try { if (sessionStorage.getItem("mayez-page") === "mayez-tablette.html") PAGE = "mayez-tablette.html"; } catch (e) {}
+$("recommencer").onclick = () => { location.href = "../" + PAGE + "?recommencer=1"; };
+$("accueilLien").onclick = () => { location.href = "../" + PAGE; };
 // des flocons qui tombent doucement, et une pluie de confettis en arrivant
 const c = $("flocons"), x = c.getContext("2d"); let W, H;
 const taille = () => { const r = Math.min(1.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; x.setTransform(r, 0, 0, r, 0, 0); };

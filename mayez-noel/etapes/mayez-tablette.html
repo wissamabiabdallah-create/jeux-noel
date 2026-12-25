@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mayez à Noël · version tablette</title>
+<link rel="manifest" href="manifest-tablette.webmanifest">
+<link rel="apple-touch-icon" href="icones/sapin-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b3d2e">
+<!--
+  Version tablette : sans caméra ni capteurs de mouvement. Les sapins se cachent derrière des cadeaux dessinés à l'écran.
+  three.js © 2010-2023 three.js authors, licence MIT (seulement pour faire une fois la photo du beau sapin 3D).
+  Voix : Piper, voix française « siwis » ; voix du Père Noël : Piper « upmc » (voix de Pierre), CC BY-SA 4.0.
+-->
+<style>
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+  html,body{margin:0; height:100%; overflow:hidden; background:#000; color:#fff; font-family:system-ui,-apple-system,sans-serif; touch-action:none}
+  #scene{position:fixed; inset:0; width:100%; height:100%; display:block}
+  .ecran{position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:28px; text-align:center}
+  #autorisation{background:radial-gradient(circle at 50% 30%, #1e6b4f, #0b3d2e 70%); z-index:8}
+  #autorisation h1{margin:0; font-size:34px}
+  #autorisation p{margin:0; font-size:19px; line-height:1.45; max-width:420px}
+  .gros{padding:20px 34px; border:none; border-radius:26px; background:#e53935; color:#fff; font-size:25px; font-weight:bold; box-shadow:0 6px 0 #9e1f1c}
+  .gros:active{transform:translateY(4px); box-shadow:0 2px 0 #9e1f1c}
+  #chargement{display:flex; flex-direction:column; align-items:center; gap:10px}
+  #chargement p{margin:0; font-size:21px; font-weight:600}
+  .sapinBrille{position:relative; width:170px; height:170px; display:flex; align-items:center; justify-content:center}
+  .sapinBrille span{font-size:110px; animation:brille 1.6s ease-in-out infinite; filter:drop-shadow(0 0 18px rgba(255,236,150,.8))}
+  .sapinBrille i{position:absolute; left:50%; top:50%; width:10px; height:10px; margin:-5px; border-radius:50%; background:#ffe082; box-shadow:0 0 10px 3px rgba(255,224,130,.9); animation:tourne 3s linear infinite}
+  .sapinBrille i:nth-of-type(2){animation-delay:-.6s; background:#ff8a80} .sapinBrille i:nth-of-type(3){animation-delay:-1.2s; background:#80d8ff} .sapinBrille i:nth-of-type(4){animation-delay:-1.8s} .sapinBrille i:nth-of-type(5){animation-delay:-2.4s; background:#b9f6ca}
+  @keyframes brille{0%,100%{transform:scale(1)} 50%{transform:scale(1.08)}}
+  @keyframes tourne{from{transform:rotate(0deg) translateX(78px)} to{transform:rotate(360deg) translateX(78px)}}
+  .points{display:flex; gap:8px} .points b{width:10px; height:10px; border-radius:50%; background:#fff; animation:saute 1s ease-in-out infinite} .points b:nth-child(2){animation-delay:.15s} .points b:nth-child(3){animation-delay:.3s}
+  @keyframes saute{0%,100%{opacity:.3; transform:translateY(0)} 50%{opacity:1; transform:translateY(-7px)}}
+  #rideau{position:fixed; inset:0; z-index:36; pointer-events:none; opacity:0; transition:opacity .28s ease; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(1.5px 1.5px at 12% 20%,#fff,transparent),radial-gradient(2px 2px at 78% 14%,#fff,transparent),radial-gradient(1.5px 1.5px at 40% 70%,#fff,transparent),radial-gradient(2px 2px at 88% 76%,#ffe082,transparent),radial-gradient(1.5px 1.5px at 25% 88%,#fff,transparent),radial-gradient(2px 2px at 60% 35%,#ffe082,transparent),radial-gradient(circle at 50% 45%,#22407e,#0b1d4a 70%)}
+  #rideau span{font-size:96px; transform:scale(.6) rotate(-20deg); transition:transform .5s cubic-bezier(.2,1.6,.4,1); filter:drop-shadow(0 0 24px rgba(255,224,130,.9))}
+  #rideau.on{opacity:1; transition-duration:.1s} #rideau.on span{transform:scale(1) rotate(0)}
+  #accueil{z-index:6; background:radial-gradient(circle at 50% 18%, #1e6b4f, #0b3d2e 62%, #06281e); overflow-y:auto; justify-content:flex-start; padding:max(16px,env(safe-area-inset-top)) 14px 14px; gap:10px}
+  #accueil::before{content:""; position:fixed; inset:0; pointer-events:none; background-image:radial-gradient(2px 2px at 20% 30%,#fff8,transparent),radial-gradient(2px 2px at 70% 12%,#fff8,transparent),radial-gradient(3px 3px at 85% 60%,#fff6,transparent),radial-gradient(2px 2px at 35% 80%,#fff7,transparent),radial-gradient(2px 2px at 55% 45%,#fff5,transparent); }
+  #carte{position:relative; display:flex; flex-direction:column; align-items:stretch; gap:10px; width:min(94vw,440px); padding:16px 16px 14px; border-radius:30px; background:rgba(255,255,255,.1); border:2px solid rgba(255,255,255,.18); box-shadow:0 14px 34px rgba(0,0,0,.35); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
+  #carte h1{margin:0; text-align:center; font-size:clamp(26px,8vw,36px); color:#ffe082; text-shadow:0 3px 0 #8a5a00}
+  #carte h2{margin:0; text-align:center; font-size:20px; font-weight:600}
+  #finieTexte{margin:0; padding:10px 12px; border-radius:16px; background:rgba(0,0,0,.25); font-size:16.5px; line-height:1.4; text-align:center}
+  #carte .gros{width:100%; padding:13px 18px; font-size:21px}
+  #etapes{display:flex; flex-direction:column; gap:5px; padding:8px; border-radius:20px; background:rgba(0,0,0,.22)}
+  .etape{display:flex; align-items:center; gap:10px; padding:6px 10px; border-radius:13px; background:rgba(255,255,255,.07); font-size:16.5px; line-height:1.2; text-align:left}
+  .etape .ic{font-size:23px; width:30px; text-align:center}
+  .etape .nom{flex:1}
+  .etape .st{font-size:18px}
+  #accueil .mini{margin:0; font-size:9px; line-height:1.25; color:rgba(255,255,255,.6); text-align:center}
+  #accueil .mini a{color:inherit}
+  .etape.faite{background:rgba(105,240,174,.16)}
+  .etape.prochaine{background:rgba(255,213,74,.2); outline:2px solid rgba(255,213,74,.7)}
+  .etape.attente{opacity:.55}
+  #question{background:rgba(5,14,38,.72); z-index:40}
+
+  #question .gros{margin:6px; min-width:120px}
+  #commencer{background:#1e88e5; box-shadow:0 6px 0 #105ea8}
+  /* la progression de la chasse : sapins 1 à 5, comme les stations d'un parcours */
+  #progres{position:fixed; z-index:3; left:50%; top:max(8px,env(safe-area-inset-top)); transform:translateX(-50%); display:flex; align-items:center; padding:6px 10px; border-radius:26px; background:rgba(4,26,18,.65); pointer-events:none}
+  #progres .pas{position:relative; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; font:bold 18px system-ui,sans-serif; color:rgba(255,255,255,.75); background:rgba(255,255,255,.12); border:2px solid rgba(255,255,255,.35)}
+  #progres .pas.fait{background:#2e7d32; border-color:#a5d6a7; color:#fff; font-size:21px}
+  #progres .pas.ici{background:rgba(255,213,74,.25); border-color:#ffd54a; color:#ffe082; animation:pulse 1.4s ease-in-out infinite}
+  #progres .trait{width:12px; height:4px; border-radius:2px; background:rgba(255,255,255,.3)}
+  #progres .trait.fait{background:#a5d6a7}
+  #progres .fin{margin-left:6px; font-size:26px; filter:grayscale(.8) opacity(.6)}
+  #progres .fin.fait{filter:none; animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)} 50%{transform:scale(1.12)}}
+  #bandeau{position:fixed; z-index:3; left:50%; top:calc(max(8px,env(safe-area-inset-top)) + 60px); transform:translateX(-50%); width:min(92vw,520px); padding:12px 18px; border-radius:22px; background:rgba(4,26,18,.65); font-size:21px; line-height:1.3; text-align:center; transition:opacity .4s}
+  #recommencer{position:fixed; z-index:3; right:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(0,0,0,.5); font-size:28px}
+  #etat{position:fixed; z-index:3; pointer-events:none; left:8px; right:80px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 30px); font:12px/1.35 ui-monospace,Menlo,monospace; text-shadow:0 0 3px #000, 0 0 3px #000; white-space:pre-wrap}
+  #credits{position:fixed; z-index:3; left:8px; right:8px; bottom:max(2px,env(safe-area-inset-bottom)); font:9px/1.25 system-ui,sans-serif; color:rgba(255,255,255,.75); text-shadow:0 0 3px #000; text-align:center}
+  #credits a{color:inherit}
+  #erreur{background:rgba(4,26,18,.95); z-index:20}
+  #maison{background:rgba(5,14,38,.72); z-index:25}
+
+  #maison .gros{margin:6px}
+  #continuer{background:#e53935}
+  #etat.cache{display:none}
+  /* les questions et les messages : la même carte que dans les jeux */
+  #question .boite, #maison .boite, #erreur .boite{position:relative; width:min(90vw,420px); padding:22px 20px 22px; border-radius:30px; color:#fff; font:600 21px/1.4 system-ui,sans-serif;
+    background:linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.07)); border:2px solid rgba(255,255,255,.28);
+    box-shadow:0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.35); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
+  #question .boite > div:first-child, #maison .boite > div:first-child, #erreur .boite > div:first-child{margin-top:-66px; font-size:70px !important; filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+  #question .boite small, #maison .boite small{display:block; margin-top:10px; padding:10px 12px; border-radius:16px; background:rgba(0,0,0,.22); font-weight:400; font-size:17px}
+  #erreur .boite{font-weight:400; font-size:18px}
+  #erreur button{margin-top:14px; padding:14px 20px; border:none; border-radius:18px; background:#2e7d32; color:#fff; font-size:20px; font-weight:bold}
+  #fleche{position:fixed; z-index:3; top:45%; font-size:80px; filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); animation:pousse 0.9s ease-in-out infinite}
+  #fleche.gauche{left:10px} #fleche.droite{right:10px}
+  @keyframes pousse{0%,100%{transform:translateX(0)}50%{transform:translateX(10px)}}
+  #fleche.gauche{animation-direction:reverse}
+  #compteur{position:fixed; z-index:3; right:14px; top:calc(max(14px,env(safe-area-inset-top)) + 118px); padding:8px 16px; border-radius:20px; background:rgba(4,26,18,.65); font-size:28px; font-weight:bold}
+  #panier{position:fixed; z-index:3; left:10px; top:calc(max(8px,env(safe-area-inset-top)) + 162px); display:flex; gap:6px; padding:6px 10px; border-radius:20px; background:rgba(4,26,18,.65); font-size:20px; font-weight:bold; align-items:center}
+  #panier span{display:flex; align-items:center; gap:2px}
+  #panier canvas{width:30px; height:30px}
+  #gain{position:fixed; z-index:6; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; pointer-events:none}
+  #gain .carte{display:flex; flex-direction:column; align-items:center; gap:8px; padding:20px 28px; border-radius:30px; background:rgba(11,61,46,.9); box-shadow:0 10px 30px rgba(0,0,0,.45); animation:arrive .6s cubic-bezier(.2,1.6,.4,1)}
+  #gain canvas{width:150px; height:150px}
+  #gain p{margin:0; font-size:24px; font-weight:bold; text-align:center}
+  @keyframes arrive{from{transform:scale(.2); opacity:0}to{transform:scale(1); opacity:1}}
+  .deco{position:fixed; z-index:4; pointer-events:none; animation:flotte 1.6s ease-in-out infinite, apparait .5s cubic-bezier(.2,1.6,.4,1); filter:drop-shadow(0 0 18px rgba(255,236,150,.95)) drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+  .deco canvas{width:100%; height:100%}
+  @keyframes flotte{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-12px) rotate(6deg)}}
+  @keyframes apparait{from{scale:.2; opacity:0}to{scale:1; opacity:1}}
+  .vole{position:fixed; z-index:6; width:64px; height:64px; pointer-events:none; transition:transform .7s cubic-bezier(.5,0,.3,1), opacity .7s}
+  #decorer{position:fixed; z-index:6; white-space:nowrap; font-size:23px; left:50%; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 120px); transform:translateX(-50%)}
+  #jeuCadre{position:fixed; inset:0; z-index:30; background:#0b3d2e}
+  #jeuCadre iframe{position:absolute; inset:0; width:100%; height:100%; border:0}
+  #fermerJeu{position:absolute; z-index:2; left:8px; bottom:calc(max(8px,env(safe-area-inset-bottom)) + 4px); width:42px; height:42px; border:none; border-radius:50%; background:rgba(0,0,0,.4); color:rgba(255,255,255,.85); font-size:19px}
+  #monSapin{position:fixed; z-index:4; left:14px; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 34px); width:58px; height:58px; border:none; border-radius:50%; background:rgba(46,125,50,.85); font-size:30px; box-shadow:0 0 14px rgba(255,236,150,.6)}
+  #cadeauFin{position:fixed; z-index:6; white-space:nowrap; font-size:23px; left:50%; bottom:calc(max(16px,env(safe-area-inset-bottom)) + 44px); transform:translateX(-50%)}
+  [hidden]{display:none !important}
+  #sapinEcran{position:fixed; z-index:4; pointer-events:none; transform-origin:50% 100%; animation:pousse3 1.1s cubic-bezier(.2,1.5,.4,1) both; filter:drop-shadow(0 0 26px rgba(255,236,150,.85)) drop-shadow(0 10px 14px rgba(0,0,0,.45))}
+  #sapinEcran img, #sapinEcran canvas{width:100%; height:100%; object-fit:contain}
+  #sapinEcran.vit{animation:respire 1.8s ease-in-out infinite}
+  #sapinEcran.part{animation:part .65s ease-in forwards}
+  @keyframes pousse3{from{transform:scale(.05); opacity:0} to{transform:scale(1); opacity:1}}
+  @keyframes respire{0%,100%{transform:scale(1)} 50%{transform:scale(1.04) rotate(1deg)}}
+  @keyframes part{to{transform:scale(.05) rotate(540deg); opacity:0}}
+  #doigt{position:fixed; z-index:5; font-size:64px; pointer-events:none; animation:tape 1s ease-in-out infinite; filter:drop-shadow(0 4px 6px rgba(0,0,0,.5))}
+  @keyframes tape{0%,100%{transform:translate(0,0)} 50%{transform:translate(-6px,14px) scale(.92)}}
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="autorisation" class="ecran">
+  <h1>🎄 Mayez à Noël</h1>
+  <p>La chasse aux sapins sur la tablette : les sapins se cachent derrière les cadeaux. Monte le son !</p>
+  <button id="autoriser" class="gros">▶️ Jouer</button>
+  <p id="aideAuto" hidden></p>
+  <div id="chargement" hidden><div class="sapinBrille"><span>🎄</span><i></i><i></i><i></i><i></i><i></i></div><p>La magie de Noël se prépare</p><div class="points"><b></b><b></b><b></b></div></div>
+</div>
+
+<div id="accueil" class="ecran" hidden>
+  <div id="carte">
+    <h1>🎄 Mayez à Noël</h1>
+    <h2 id="salut">Bonjour Mayez ! 👋</h2>
+    <p id="finieTexte" hidden>La chasse aux sapins est finie&nbsp;! 🎉<br>Tes décorations sont à toi : mets-les sur ton sapin quand tu veux.<br>Pour jouer encore, commence une nouvelle chasse.</p>
+    <div id="etapes"></div>
+    <button id="continuer" class="gros" hidden>▶️ Continuer</button>
+    <button id="commencer" class="gros">✨ Nouvelle partie</button>
+    <button id="cadeauAccueil" class="gros" hidden style="background:#8e24aa;box-shadow:0 6px 0 #5a1270">🎁 Ouvrir mon cadeau</button>
+    <button id="monSapinAccueil" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">🎄 Mon sapin</button>
+  </div>
+  <p class="mini">Version tablette, sans caméra. three.js : licence MIT. Voix : Piper « siwis » ; voix du Père Noël : Piper « upmc », voix de Pierre, CC BY-SA 4.0.</p>
+</div>
+
+<div id="bandeau" hidden></div>
+<button id="recommencer" hidden aria-label="Retour à l'accueil">🏠</button>
+<div id="maison" class="ecran" hidden><div class="boite"><div style="font-size:54px">🏠</div><p>Revenir à l'accueil ?<br><small>La chasse est gardée, on pourra la continuer.</small></p><button id="maisonOui" class="gros">Oui</button> <button id="maisonNon" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">Non</button></div></div>
+<div id="question" class="ecran" hidden><div class="boite"><div id="questionEmoji" style="font-size:54px">❓</div><p id="questionTexte"></p><button id="questionOui" class="gros">Oui</button> <button id="questionNon" class="gros" style="background:#2e7d32;box-shadow:0 6px 0 #1b4d1f">Non</button></div></div>
+<div id="progres" hidden></div>
+<div id="panier" hidden></div>
+<div id="doigt" hidden>👆</div>
+<div id="gain" hidden><div class="carte"><canvas width="300" height="300"></canvas><p></p></div></div>
+<button id="decorer" class="gros" hidden>🎄 Décorer mon sapin</button>
+<button id="cadeauFin" class="gros" hidden>🎁 Ouvrir mon cadeau</button>
+<button id="monSapin" hidden aria-label="Mon sapin">🎄</button>
+<div id="jeuCadre" hidden><iframe allow="accelerometer; gyroscope; autoplay" title="Le jeu du sapin"></iframe><button id="fermerJeu" aria-label="Fermer le jeu">✕</button></div>
+<div id="rideau"><span>✨</span></div>
+<div id="etat" class="cache"></div>
+<div id="credits">Version tablette · three.js : licence MIT</div>
+
+<script src="../ar/three.min.js"></script>
+<script src="sapin3d.js"></script>
+<script src="jeux/dessins.js"></script>
+<script src="jeux/decos.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let t0 = performance.now(), journal = [];
+const t = () => ((performance.now() - t0) / 1000).toFixed(1);
+const note = ev => { journal.push(t() + " s : " + ev); if (journal.length > 9) journal.splice(2, 1); };
+// les pages de fin (cadeau, danse, page de fin) reviennent ici et pas à la version téléphone
+try { sessionStorage.setItem("mayez-page", "mayez-tablette.html"); } catch (e) {}
+
+/* ---------- son et voix (fichiers lus par WebAudio, débloqués au premier toucher) ---------- */
+let ctx = null;
+const VOIX = ["fin_accueil", "bonjour", "parti", "recommence", "chasse_debut", "chasse_cache", "chasse_gauche", "chasse_droite", "chasse_derriere", "chasse_trouve", "chasse_trouve2", "chasse_marche", "chasse_touche", "ramasse_intro", "chasse_fin", "acc_cloche", "acc_noeud", "acc_canne", "acc_pomme", "acc_coeur", "acc_cadeau", "chasse_fin4", "trouve", "tab_debut", "tab_pas_ici", "tab_pas_ici2", "tab_encore", "tab_cherche"], fichiers = {}, tampons = {};
+for (const k of VOIX) fichiers[k] = fetch("voix/" + k + ".mp3").then(r => r.arrayBuffer()).catch(() => null);
+function debloquerSon() {
+  try { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); for (const k of VOIX) tampon(k); } ctx.resume(); } catch (e) { return; }   // les voix sont décodées d'avance
+  const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+}
+const decodage = {};
+function tampon(k) {
+  if (tampons[k]) return Promise.resolve(tampons[k]);
+  if (!decodage[k]) decodage[k] = (async () => {   // un seul décodage par voix
+    const ab = await fichiers[k]; if (!ab) { note("voix " + k + " pas chargée"); delete decodage[k]; return null; }
+    tampons[k] = await new Promise((ok, ko) => ctx.decodeAudioData(ab.slice(0), ok, ko)).catch(() => null);
+    return tampons[k];
+  })();
+  return decodage[k];
+}
+let sourceVoix = null;
+async function dire(k) {
+  if (!ctx) return;
+  if (ctx.state !== "running") { try { await ctx.resume(); } catch (e) {} }
+  const b = await tampon(k); if (!b) return;
+  if (sourceVoix) { try { sourceVoix.stop(); } catch (e) {} }
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); sourceVoix = s; note("voix : " + k);
+  await new Promise(res => { s.onended = () => { if (sourceVoix === s) sourceVoix = null; res(); }; s.start(); });
+}
+function noteSon(f, d, dt = 0, type = "sine", vol = 0.12) {
+  if (!ctx) return; const a = ctx.currentTime + dt, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(vol, a + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, a + d);
+  o.connect(g).connect(ctx.destination); o.start(a); o.stop(a + d + 0.05);
+}
+const magie = () => { [784, 988, 1175, 1568, 1976, 2349, 3136].forEach((f, i) => noteSon(f, 0.7, i * 0.06, "triangle", 0.09)); noteSon(392, 1.2, 0, "sine", 0.08); };
+
+
+/* ---------- la chasse sur la tablette : pas de caméra, pas de pas à compter ----------
+   Des cadeaux sont posés dans le salon. Un sapin magique se cache derrière l'un d'eux : il touche les cadeaux pour le trouver.
+   Derrière les autres cadeaux, il trouve des décorations pour son sapin. */
+let chasse = false, trouves = 0, phase = "", horloge = 0, cadeaux = [], ratees = 0, dernierToucher = 0, derniereAide = 0;
+const NB_SAPINS = 5;
+const JEUX = [{ id: "traineau", v: 7 }, { id: "boules", v: 7 }, { id: "memoire", v: 4 }, { id: "rennes", v: 3 }, { id: "pere-noel", v: 3 }];
+const PAPIERS = [["#e53935", "#ffd54a"], ["#1e88e5", "#ffffff"], ["#8e24aa", "#ffd54a"], ["#43a047", "#e53935"], ["#fb8c00", "#ffffff"]];
+/* ---------- la collection : décorations ramassées en marchant, accessoire gagné à chaque sapin ---------- */
+let enPause = false, collection = { objets: [] }, deco = null, decosVues = 0, introDeco = false, prochainMoment = 0;
+function iconeCanvas(forme, col, taille = 60) { const c = document.createElement("canvas"); c.width = c.height = taille; const x = c.getContext("2d"); x.translate(taille / 2, taille * 0.56); Decos.dessiner(x, forme, col, taille * 0.24); return c; }
+/* ---------- la partie est gardée dans le téléphone : on peut la continuer plus tard ---------- */
+const CLE_PARTIE = "mayez-partie";
+function majProgres() {
+  const p = $("progres"); let h = "";
+  for (let i = 0; i < NB_SAPINS; i++) {
+    if (i) h += '<span class="trait' + (i <= trouves ? " fait" : "") + '"></span>';
+    h += '<span class="pas' + (i < trouves ? " fait" : i === trouves ? " ici" : "") + '">' + (i < trouves ? "🎄" : i + 1) + "</span>";
+  }
+  p.innerHTML = h + '<span class="fin' + (trouves >= NB_SAPINS ? " fait" : "") + '">🎁</span>'; p.hidden = !chasse && phase !== "fin";
+}
+function garderPartie(fini = false) { try { localStorage.setItem(CLE_PARTIE, JSON.stringify({ trouves, objets: collection.objets, fini, quand: Date.now() })); } catch (e) {} }
+function lirePartie() { try { const p = JSON.parse(localStorage.getItem(CLE_PARTIE) || "null"); if (p && !p.fini && p.trouves > 0 && Date.now() - p.quand < 3 * 864e5) return p; } catch (e) {} return null; }
+const NOMS_JEUX = { traineau: ["🛷", "Le traîneau"], boules: ["⛄", "Les boules de neige"], memoire: ["🃏", "Le jeu de mémoire"], rennes: ["🦌", "Les rennes"], "pere-noel": ["🎅", "Le Père Noël"] };
+function partieFinie() { try { const p = JSON.parse(localStorage.getItem(CLE_PARTIE) || "null"); return !!(p && p.fini); } catch (e) { return false; } }
+// la page d'accueil : la chasse en étapes, comme les leçons d'un chapitre
+function majAccueil() {
+  const p = lirePartie(), finie = !p && partieFinie(), n = finie ? NB_SAPINS : p ? p.trouves : 0, b = $("continuer");
+  b.hidden = !p; if (p) b.textContent = "▶️ Continuer (🎄 " + p.trouves + " / " + NB_SAPINS + ")";
+  $("commencer").textContent = p || finie ? "✨ Nouvelle partie" : "▶️ Commencer la chasse";
+  $("cadeauAccueil").hidden = true;   // version 8 : une chasse finie ne se continue pas ; on en commence une nouvelle
+  $("etapes").hidden = finie;
+  $("salut").textContent = finie ? "Bravo Mayez ! Tu as trouvé les " + NB_SAPINS + " sapins ! 🏆" : "Bonjour Mayez ! 👋"; $("finieTexte").hidden = !finie;
+  if (finie) $("commencer").textContent = "🔄 Nouvelle chasse";
+  $("etapes").innerHTML = JEUX.slice(0, NB_SAPINS).map((j, i) => {
+    const [ic, nom] = NOMS_JEUX[j.id] || ["🎄", j.id], cl = i < n ? "faite" : i === n && p ? "prochaine" : "attente";
+    return '<div class="etape ' + cl + '"><span class="ic">' + ic + '</span><span class="nom">' + (i + 1) + ". " + nom + '</span><span class="st">' + (i < n ? "✅" : i === n && p ? "▶️" : "🎄") + "</span></div>";
+  }).join("") + '<div class="etape ' + (finie ? "faite" : "attente") + '"><span class="ic">🎁</span><span class="nom">Le cadeau</span><span class="st">' + (finie ? "✅" : "🔒") + "</span></div>";
+}
+// une question Oui / Non (rend true pour Oui)
+function demander(texte, emoji = "❓") {
+  return new Promise(ok => {
+    $("questionTexte").innerHTML = texte; $("questionEmoji").textContent = emoji; $("question").hidden = false;
+    const fin = r => { $("question").hidden = true; $("questionOui").onclick = $("questionNon").onclick = null; ok(r); };
+    $("questionOui").onclick = () => fin(true); $("questionNon").onclick = () => fin(false);
+  });
+}
+function majPanier() {
+  const o = collection.objets, n = f => o.filter(q => f(q.forme)).length, p = $("panier"); p.innerHTML = "";
+  for (const [forme, col, compte] of [["boule", "#e53935", n(f => f === "boule")], ["flocon", "", n(f => f === "flocon")], ["biscuit", "", n(f => f === "biscuit")], ["etoile", "", n(f => f === "etoile")], ["cloche", "", n(f => !["boule", "flocon", "biscuit", "etoile"].includes(f))]]) {
+    const sp = document.createElement("span"); sp.appendChild(iconeCanvas(forme, col)); sp.appendChild(document.createTextNode(compte)); p.appendChild(sp);
+  }
+  p.hidden = false; Decos.ecrire(collection); if (chasse) garderPartie();
+}
+// une décoration qui apparaît à l'écran, à une place fixe (pas dans la pièce) : elle reste là même s'il marche
+function montrerDeco(px, py) {
+  const r = Math.random(), forme = r < 0.5 ? "boule" : r < 0.67 ? "flocon" : r < 0.84 ? "biscuit" : "etoile", col = forme === "boule" ? Decos.COULEURS[Math.floor(Math.random() * Decos.COULEURS.length)] : "";
+  const el = document.createElement("div"); el.className = "deco"; el.appendChild(iconeCanvas(forme, col, 256));
+  // une place au hasard dans le milieu de l'écran, loin des bandeaux du haut et du bouton du bas
+  const W = innerWidth, H = innerHeight, t = Math.min(170, W * 0.42);
+  const x = px != null ? Math.max(t / 2, Math.min(W - t / 2, px)) : W * (0.22 + Math.random() * 0.56), y = py != null ? Math.max(t / 2 + 150, py) : H * (0.36 + Math.random() * 0.22);
+  el.style.width = el.style.height = t + "px"; el.style.left = (x - t / 2) + "px"; el.style.top = (y - t / 2) + "px";
+  document.body.appendChild(el);
+  deco = { el, forme, col, ne: horloge, part: 0, x, y, t };
+  decosVues++; note("décoration : " + forme);
+  noteSon(2349, 0.25, 0, "sine", 0.05); noteSon(3136, 0.3, 0.08, "sine", 0.04);
+  if (!introDeco) { introDeco = true; dire("ramasse_intro"); }
+}
+function animerDeco(dt) {
+  if (!deco) return;
+  if (deco.part) { deco.part += dt / 0.5; if (deco.part >= 1) { enleverDeco(); return; } deco.el.style.opacity = 1 - deco.part; }
+  else if (horloge - deco.ne > 10) { deco.part = 0.001; }   // pas ramassée : elle s'en va doucement
+}
+function enleverDeco() { if (!deco) return; deco.el.remove(); deco = null; }
+function toucheDeco(px, py) { return !!deco && !deco.part && Math.hypot(px - deco.x, py - deco.y) < deco.t * 0.75; }
+function ramasser(px, py) {
+  const { forme, col } = deco; collection.objets.push({ forme, col }); Decos.ajouterReserve({ forme, col }); enleverDeco(); px = px || 0;
+  [1568, 2093, 2637].forEach((f, i) => noteSon(f, 0.35, i * 0.06, "triangle", 0.07)); note("ramassé : " + forme);
+  // elle vole vers le panier en haut à gauche
+  const c = iconeCanvas(forme, col, 128); c.className = "vole"; c.style.left = (px - 32) + "px"; c.style.top = (py - 32) + "px"; document.body.appendChild(c);
+  const cible = $("panier").getBoundingClientRect();
+  requestAnimationFrame(() => requestAnimationFrame(() => { c.style.transform = "translate(" + (cible.left + 20 - px) + "px," + (cible.top + 10 - py) + "px) scale(.4)"; c.style.opacity = ".2"; }));
+  setTimeout(() => { c.remove(); majPanier(); }, 750);
+}
+// après chaque sapin : un accessoire spécial pour son sapin
+async function gagnerAccessoire() {
+  const a = Decos.ACCESSOIRES[(trouves - 1) % Decos.ACCESSOIRES.length];
+  collection.objets.push({ forme: a.forme, col: "" }); Decos.ajouterReserve({ forme: a.forme, col: "" }); majPanier(); phase = "cadeau";
+  const g = $("gain"), cv = g.querySelector("canvas"), cx = cv.getContext("2d");
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, 300, 300); cx.translate(150, 165); Decos.dessiner(cx, a.forme, "", 85);
+  g.querySelector("p").textContent = "Tu as gagné " + a.nom + " !"; g.hidden = false; magie(); note("accessoire : " + a.forme);
+  await dire("acc_" + a.forme); await new Promise(r => setTimeout(r, 900)); g.hidden = true;
+  if (!chasse) return;   // il est revenu à l'accueil pendant ce temps
+  if (trouves >= NB_SAPINS) { finChasse(); return; }
+  nouvelleCachette("tab_encore");
+}
+function finChasse() {
+  garderPartie(true); phase = "fin"; chasse = false; majProgres(); enleverDeco(); viderCadeaux();
+  bandeau("🎉 Tu as trouvé " + NB_SAPINS + " sapins !"); magie(); dire(NB_SAPINS === 5 ? "chasse_fin" : "chasse_fin4"); $("decorer").hidden = false; $("cadeauFin").hidden = false; $("decorer").style.bottom = "calc(max(16px,env(safe-area-inset-bottom)) + 130px)"; note("fin de la chasse : " + collection.objets.length + " objets");
+}
+$("decorer").onclick = () => ouvrirMonSapin();
+$("cadeauFin").onclick = () => { location.href = "jeux/cadeau.html?v=4&apres=fin"; };
+
+/* ---------- « Mon sapin » : toujours ouvert, par-dessus la chasse (la chasse attend) ---------- */
+let phaseAvant = "";
+function ouvrirMonSapin() {
+  if (!["", "cherche", "toucher", "fin"].includes(phase)) return;   // pas pendant un jeu, une voix de bravo ou un cadeau
+  phaseAvant = phase; phase = "monsapin"; enPause = true; note("mon sapin ouvert");
+  const cadre = $("jeuCadre"), f = cadre.querySelector("iframe"); f.onload = null;
+  rideau(900); f.src = "jeux/mon-sapin.html?v=2&t=" + Date.now(); cadre.hidden = false; $("fermerJeu").hidden = true;
+}
+window.fermerMonSapin = () => {
+  if (phase !== "monsapin") return;
+  rideau(); const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank"; $("fermerJeu").hidden = false;
+
+  phase = phaseAvant; note("mon sapin fermé");
+};
+$("monSapin").onclick = () => { debloquerSon(); ouvrirMonSapin(); };
+$("monSapinAccueil").onclick = () => { debloquerSon(); ouvrirMonSapin(); };
+
+/* ---------- le salon (dessiné sur une toile) ---------- */
+const cv = $("scene"), cx = cv.getContext("2d");
+let W = 0, H = 0, R = 1, flocons = [];
+function taille() {
+  R = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * R); cv.height = Math.round(H * R); cx.setTransform(R, 0, 0, R, 0, 0);
+  if (cadeaux.length) placerCadeaux();
+}
+addEventListener("resize", taille); taille();
+for (let i = 0; i < 60; i++) flocons.push({ x: Math.random(), y: Math.random(), v: 0.03 + Math.random() * 0.05, r: 1 + Math.random() * 2.2 });
+const SOL = () => H * 0.62;
+function fenetre() { const w = Math.min(W * 0.5, 420), h = Math.min(H * 0.26, w * 0.75); return { x: W / 2 - w / 2, y: Math.max(H * 0.2, 150), w, h }; }
+function dessinerSalon(dt) {
+  // le mur
+  let g = cx.createLinearGradient(0, 0, 0, SOL()); g.addColorStop(0, "#14365c"); g.addColorStop(1, "#24578a"); cx.fillStyle = g; cx.fillRect(0, 0, W, SOL());
+  cx.fillStyle = "rgba(255,255,255,.05)"; for (let x = 20; x < W; x += 46) for (let y = 20; y < SOL(); y += 46) { cx.beginPath(); cx.arc(x + ((y / 46) % 2) * 23, y, 3, 0, 7); cx.fill(); }
+  // la fenêtre, avec la neige qui tombe dehors
+  const f = fenetre();
+  cx.fillStyle = "#5d4037"; cx.fillRect(f.x - 12, f.y - 12, f.w + 24, f.h + 24);
+  g = cx.createLinearGradient(0, f.y, 0, f.y + f.h); g.addColorStop(0, "#0b1d4a"); g.addColorStop(1, "#22407e"); cx.fillStyle = g; cx.fillRect(f.x, f.y, f.w, f.h);
+  cx.fillStyle = "#fff8e1"; cx.beginPath(); cx.arc(f.x + f.w * 0.78, f.y + f.h * 0.28, Math.min(f.w, f.h) * 0.1, 0, 7); cx.fill();
+  cx.save(); cx.beginPath(); cx.rect(f.x, f.y, f.w, f.h); cx.clip(); cx.fillStyle = "#fff";
+  for (const s of flocons) { s.y += s.v * dt; if (s.y > 1) { s.y = 0; s.x = Math.random(); } cx.beginPath(); cx.arc(f.x + s.x * f.w + Math.sin(horloge + s.y * 9) * 4, f.y + s.y * f.h, s.r, 0, 7); cx.fill(); }
+  cx.fillStyle = "#e3f2fd"; cx.fillRect(f.x, f.y + f.h * 0.86, f.w, f.h * 0.14); cx.restore();
+  cx.fillStyle = "#5d4037"; cx.fillRect(f.x + f.w / 2 - 5, f.y, 10, f.h); cx.fillRect(f.x, f.y + f.h / 2 - 5, f.w, 10);
+  // la guirlande qui clignote, en haut
+  const cols = ["#ff5252", "#ffd740", "#69f0ae", "#40c4ff", "#e040fb"], y0 = 6, nb = Math.max(8, Math.round(W / 60));
+  cx.strokeStyle = "#1b5e20"; cx.lineWidth = 3; cx.beginPath();
+  for (let i = 0; i <= nb; i++) { const x = i / nb * W, y = y0 + 20 + Math.sin(i / nb * Math.PI * 4) * 10; i ? cx.lineTo(x, y) : cx.moveTo(x, y); } cx.stroke();
+  for (let i = 0; i <= nb; i++) { const x = i / nb * W, y = y0 + 28 + Math.sin(i / nb * Math.PI * 4) * 10, on = Math.sin(horloge * 3 + i * 1.7) > -0.2; cx.fillStyle = on ? cols[i % 5] : "#444"; cx.shadowColor = cols[i % 5]; cx.shadowBlur = on ? 14 : 0; cx.beginPath(); cx.ellipse(x, y, 6, 9, 0, 0, 7); cx.fill(); }
+  cx.shadowBlur = 0;
+  // le parquet
+  g = cx.createLinearGradient(0, SOL(), 0, H); g.addColorStop(0, "#8d6e63"); g.addColorStop(1, "#4e342e"); cx.fillStyle = g; cx.fillRect(0, SOL(), W, H - SOL());
+  cx.strokeStyle = "rgba(0,0,0,.18)"; cx.lineWidth = 2; for (let y = SOL() + 30; y < H; y += 34) { cx.beginPath(); cx.moveTo(0, y); cx.lineTo(W, y); cx.stroke(); }
+  cx.fillStyle = "#3e2723"; cx.fillRect(0, SOL() - 6, W, 10);
+}
+/* ---------- les cadeaux où se cachent les sapins ---------- */
+function placerCadeaux() {
+  const n = cadeaux.length, s = Math.min(W / (n + 0.4), H * 0.3, 260);
+  cadeaux.forEach((c, i) => { c.s = s; c.x = W * (i + 0.5) / n; c.y = SOL() + s * 0.18; });
+}
+function viderCadeaux() { cadeaux = []; enleverSapinEcran(); $("doigt").hidden = true; }
+function nouvelleCachette(voix) {
+  enleverSapinEcran(); ratees = 0;
+  const n = trouves < 2 ? 3 : 4, ou = Math.floor(Math.random() * n), depart = Math.floor(Math.random() * PAPIERS.length);
+  cadeaux = Array.from({ length: n }, (_, i) => ({ papier: PAPIERS[(depart + i) % PAPIERS.length], sapin: i === ou, ouvert: false, secoue: 0, arrive: -i * 0.15 }));
+  placerCadeaux(); phase = "cherche"; dernierToucher = horloge; derniereAide = horloge;
+  bandeau("🎁 Touche un cadeau : un sapin est caché derrière !"); note("cadeaux : " + n + ", sapin derrière le n° " + (ou + 1));
+  if (voix) dire(voix);
+}
+function dessinerCadeaux(dt) {
+  for (const c of cadeaux) {
+    c.arrive = Math.min(1, c.arrive + dt * 2.2); if (c.arrive <= 0) continue;
+    if (c.secoue > 0) c.secoue = Math.max(0, c.secoue - dt * 1.6);
+    const e = 1 - Math.pow(1 - c.arrive, 3), sautille = phase === "cherche" && !c.ouvert ? Math.abs(Math.sin(horloge * 2.2 + c.x)) * c.s * 0.03 : 0;
+    cx.save(); cx.translate(c.x, c.y - sautille - (1 - e) * H * 0.5); cx.globalAlpha = c.ouvert ? 0.45 : 1;
+    cx.rotate(Math.sin(c.secoue * 30) * c.secoue * 0.25);
+    cx.fillStyle = "rgba(0,0,0,.25)"; cx.beginPath(); cx.ellipse(0, c.s * 0.33 + sautille, c.s * 0.34, c.s * 0.06, 0, 0, 7); cx.fill();
+    Dessins.cadeau(cx, c.s, c.papier);
+    cx.restore();
+  }
+}
+// le doigt montre un cadeau quand il ne touche rien depuis un moment
+function aideCherche() {
+  if (phase !== "cherche") { $("doigt").hidden = true; return; }
+  const libres = cadeaux.filter(c => !c.ouvert), rien = horloge - dernierToucher;
+  if (rien > 7 && libres.length) { const c = libres[Math.floor(horloge / 3) % libres.length], d = $("doigt"); d.hidden = false; d.style.left = (c.x - 10) + "px"; d.style.top = (c.y - c.s * 0.1) + "px"; }
+  else $("doigt").hidden = true;
+  if (rien > 14 && horloge - derniereAide > 14 && !sourceVoix) { derniereAide = horloge; dire("tab_cherche"); }
+}
+async function toucheCadeau(c) {
+  dernierToucher = horloge; c.secoue = 1; c.ouvert = true;
+  // jamais plus de deux cadeaux vides de suite : le troisième cache toujours le sapin
+  if (!c.sapin && ratees >= 2) { const vrai = cadeaux.find(k => k.sapin); vrai.sapin = false; c.sapin = true; }
+  if (!c.sapin) {
+    ratees++; [660, 520].forEach((f, i) => noteSon(f, 0.18, i * 0.1, "triangle", 0.06)); note("cadeau vide");
+    if (deco) ramasser(deco.x, deco.y);   // la décoration d'avant va dans le panier
+    introDeco = true; montrerDeco(c.x, c.y - c.s * 0.75);
+    dire(ratees === 1 && !window.__dejaDit ? "tab_pas_ici" : "tab_pas_ici2"); window.__dejaDit = true;
+    return;
+  }
+  phase = "revele"; $("doigt").hidden = true; magie(); note("sapin trouvé derrière le cadeau");
+  montrerSapinEcran(c);
+  trouves++; garderPartie(); majProgres(); bandeau("🎉 Bravo ! Tu as trouvé un sapin !");
+  await dire("trouve"); if (phase !== "revele") return;
+  await dire(trouves === 1 ? "chasse_trouve" : "chasse_trouve2"); if (phase !== "revele") return;
+  phase = "toucher"; bandeau("👆 Touche le sapin !"); dire("chasse_touche");
+}
+/* ---------- le beau sapin : une photo du sapin 3D, faite une seule fois ---------- */
+let imageDuSapin = null, sapinEcran = null, ratioSapin = 0.8;
+function preparerImageSapin() {
+  try {
+    const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(480, 600, false);
+    const sc = new THREE.Scene(), env = BeauSapin.environnement(THREE, r), s = BeauSapin.fabriquer(THREE, { reflet: env });
+    sc.add(s); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.9)); const so = new THREE.DirectionalLight(0xffffff, 0.7); so.position.set(2, 6, 4); sc.add(so);
+    const b = new THREE.Box3().setFromObject(s), c = b.getCenter(new THREE.Vector3()), t = b.getSize(new THREE.Vector3());
+    const cam = new THREE.PerspectiveCamera(30, 480 / 600, 0.01, 1000), d = (t.y * 0.56) / Math.tan(15 * Math.PI / 180);
+    cam.position.set(c.x, c.y + t.y * 0.08, c.z + d); cam.lookAt(c);
+    r.render(sc, cam);
+    // on recoupe la photo au ras du sapin, pour que son pied touche le sol
+    const k = document.createElement("canvas"); k.width = 480; k.height = 600; const kx = k.getContext("2d"); kx.drawImage(r.domElement, 0, 0);
+    const px = kx.getImageData(0, 0, 480, 600).data; let x0 = 480, y0 = 600, x1 = 0, y1 = 0;
+    for (let y = 0; y < 600; y++) for (let x = 0; x < 480; x++) if (px[(y * 480 + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 > x0 && y1 > y0) { const c2 = document.createElement("canvas"); c2.width = x1 - x0 + 1; c2.height = y1 - y0 + 1; c2.getContext("2d").drawImage(k, -x0, -y0); imageDuSapin = c2.toDataURL("image/png"); ratioSapin = c2.width / c2.height; }
+    else imageDuSapin = r.domElement.toDataURL("image/png");
+    r.dispose(); try { r.forceContextLoss(); } catch (e) {}
+  } catch (e) { note("image du sapin : " + e.message); imageDuSapin = null; }
+}
+function montrerSapinEcran(c) {
+  enleverSapinEcran();
+  const h = Math.min(H * 0.58, 560), w = h * (imageDuSapin ? ratioSapin : 0.8), el = document.createElement("div"); el.id = "sapinEcran";
+  if (imageDuSapin) { const im = new Image(); im.src = imageDuSapin; el.appendChild(im); }
+  else { const k = document.createElement("canvas"); k.width = 400; k.height = 500; const x = k.getContext("2d"); x.translate(200, 270); Dessins.sapin(x, 470); el.appendChild(k); }   // sans WebGL : le sapin dessiné
+  const bas = c.y + c.s * 0.33, gauche = Math.max(4, Math.min(W - w - 4, c.x - w / 2));
+  el.style.width = w + "px"; el.style.height = h + "px"; el.style.left = gauche + "px"; el.style.top = Math.max(150, bas - h) + "px";
+  document.body.appendChild(el); setTimeout(() => { if (el.isConnected && !el.classList.contains("part")) el.classList.add("vit"); }, 1150);
+  sapinEcran = { el, x: gauche + w / 2, y: Math.max(150, bas - h) + h / 2 };
+}
+function enleverSapinEcran() { if (sapinEcran) { sapinEcran.el.remove(); sapinEcran = null; } }
+// il touche le sapin (n'importe où sur l'écran) : le sapin tourne et s'envole, puis le jeu s'ouvre
+function toucheLeSapin() {
+  phase = "disparait"; note("sapin touché"); [1568, 1175, 880, 659, 523].forEach((f, i) => noteSon(f, 0.35, i * 0.07, "triangle", 0.07));
+  if (sapinEcran) { sapinEcran.el.classList.remove("vit"); sapinEcran.el.classList.add("part"); }
+  setTimeout(() => { enleverSapinEcran(); cadeaux = []; ouvrirJeu(); }, 650);
+}
+addEventListener("pointerdown", e => {
+  if (e.target.closest("button") || !$("question").hidden || !$("maison").hidden) return;
+  if (deco && toucheDeco(e.clientX, e.clientY)) { ramasser(e.clientX, e.clientY); return; }
+  if (phase === "toucher") { toucheLeSapin(); return; }
+  if (phase !== "cherche") return;
+  const c = cadeaux.find(k => !k.ouvert && k.arrive >= 1 && Math.abs(e.clientX - k.x) < k.s * 0.42 && Math.abs(e.clientY - k.y) < k.s * 0.45);
+  if (!c) return;
+  if (sourceVoix) { c.secoue = 0.4; return; }   // la voix parle encore : le cadeau bouge un peu, on attend la fin de la phrase
+  toucheCadeau(c);
+});
+/* ---------- le jeu du sapin : il s'ouvre par-dessus le salon ---------- */
+function ouvrirJeu() {
+  const j = JEUX[(trouves - 1) % JEUX.length], cadre = $("jeuCadre"), f = cadre.querySelector("iframe");
+  phase = "jeu"; enPause = true; note("jeu : " + j.id);
+  f.onload = () => {
+    try { const w = f.contentWindow, v = w.victoire; w.victoire = o => { const p = v(o); Promise.resolve(p).then(() => setTimeout(fermerJeu, 1800)); return p; }; }
+    catch (e) { note("jeu : pas de fin automatique"); }
+  };
+  rideau(900);
+  f.src = "jeux/" + j.id + ".html?v=" + j.v + "&chasse=" + Date.now();
+  cadre.hidden = false; $("bandeau").hidden = true;
+}
+function rideau(ms = 650) { const r = $("rideau"); r.classList.add("on"); clearTimeout(rideau.t); rideau.t = setTimeout(() => r.classList.remove("on"), ms); }
+function fermerCadre() { rideau(); const cadre = $("jeuCadre"); cadre.hidden = true; cadre.querySelector("iframe").src = "about:blank"; enPause = false; }
+function fermerJeu() { if (phase !== "jeu") return; fermerCadre(); note("jeu fini, retour à la chasse"); gagnerAccessoire(); }
+$("fermerJeu").onclick = async () => {
+  if (phase !== "jeu") return;
+  if (!(await demander("Es-tu sûr de vouloir quitter ce jeu ?<br><small>Tu n'auras pas la récompense de ce sapin.</small>", "🚪"))) return;
+  quitterJeu();
+};
+function quitterJeu() {
+  if (phase !== "jeu") return;
+  fermerCadre(); note("jeu quitté, pas de récompense");
+  if (trouves >= NB_SAPINS) { finChasse(); return; }
+  nouvelleCachette("tab_encore");
+}
+function bandeau(txt) { const b = $("bandeau"); b.textContent = txt; b.hidden = false; }
+
+/* ---------- l'animation ---------- */
+let avant = performance.now();
+function boucle(n) {
+  const dt = Math.min(0.05, (n - avant) / 1000); avant = n; horloge += dt;
+  if (!enPause) { dessinerSalon(dt); dessinerCadeaux(dt); animerDeco(dt); aideCherche(); }
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+/* ---------- 1. Jouer : le son se débloque au premier toucher ---------- */
+$("autoriser").onclick = async () => {
+  debloquerSon(); $("autoriser").hidden = true; $("autorisation").querySelector("p").hidden = true; $("chargement").hidden = false;
+  await new Promise(r => setTimeout(r, 60)); preparerImageSapin();
+  await Promise.all(["bonjour", "fin_accueil", "parti", "tab_debut"].map(tampon));
+  $("autorisation").hidden = true; majAccueil(); $("accueil").hidden = false;
+  if (/[?&]recommencer=1/.test(location.search)) { history.replaceState(null, "", location.pathname); lancerChasse(null); await dire("parti"); nouvelleCachette("tab_debut"); }
+  else dire(!lirePartie() && partieFinie() ? "fin_accueil" : "bonjour");
+};
+
+/* ---------- 2. la chasse ---------- */
+function lancerChasse(reprise) {
+  debloquerSon(); $("accueil").hidden = true; $("recommencer").hidden = false; $("monSapin").hidden = false; $("cadeauFin").hidden = true;
+  viderCadeaux(); enleverDeco(); $("decorer").hidden = true; $("gain").hidden = true;
+  trouves = reprise ? reprise.trouves : 0; collection = { objets: reprise ? reprise.objets : [] }; majPanier();
+  chasse = true; phase = "debut"; garderPartie(); majProgres(); bandeau("✨ Des sapins magiques se cachent dans le salon !");
+  note(reprise ? "partie continuée (" + trouves + " sapins)" : "nouvelle chasse");
+}
+$("commencer").onclick = async () => {
+  debloquerSon();
+  if (!lirePartie() && partieFinie() && !(await demander("Recommencer une nouvelle chasse ?<br><small>Tu as déjà trouvé tous les sapins. Tes décorations restent à toi.</small>", "🔄"))) return;
+  if (lirePartie() && !(await demander("Commencer une nouvelle partie ?<br><small>La chasse en cours sera effacée. Les décorations de ton sapin restent.</small>", "✨"))) return;
+  lancerChasse(null); await dire("parti"); if (chasse) nouvelleCachette("tab_debut");
+};
+$("cadeauAccueil").onclick = () => { location.href = "jeux/cadeau.html?v=4&apres=fin"; };
+$("continuer").onclick = () => { const p = lirePartie(); lancerChasse(p); nouvelleCachette("tab_encore"); };
+$("recommencer").onclick = () => { debloquerSon(); $("maison").hidden = false; };
+$("maisonNon").onclick = () => { $("maison").hidden = true; };
+$("maisonOui").onclick = () => {
+  $("maison").hidden = true; chasse = false; phase = ""; viderCadeaux(); enleverDeco();
+  for (const id of ["bandeau", "gain", "recommencer", "monSapin", "decorer", "cadeauFin", "progres"]) $(id).hidden = true;
+  majAccueil(); $("accueil").hidden = false; note("retour à l'accueil");
+};
+// la ligne d'état (pour les essais) : ?essai dans l'adresse, ou 5 touches sur la ligne des crédits
+if (/[?&]essai/.test(location.search)) $("etat").classList.remove("cache");
+let touchesCredits = 0; $("credits").addEventListener("click", () => { if (++touchesCredits >= 5) { touchesCredits = 0; $("etat").classList.toggle("cache"); } });
+setInterval(() => { $("etat").textContent = "chasse : " + (phase || "–") + " · trouvés : " + trouves + " / " + NB_SAPINS + " · ramassés : " + collection.objets.length + " · sapin 3D : " + (imageDuSapin ? "oui" : "dessin") + "\n" + journal.join("\n"); }, 500);
+</script>
+</body>
+</html>
