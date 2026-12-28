@@ -30,7 +30,7 @@ button:focus-visible,a.btn:focus-visible{outline:2px solid #e0b27a;outline-offse
 <div id="top"><h1>Cuisine D</h1><div class="b"><button id="reset" type="button">Revenir à l'entrée</button></div></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="hint">Joystick : avancer et reculer.<br>Glisser ailleurs : regarder autour de soi.</div>
-<script>window.FILES_META={"meta.json": 510, "geoA.js": 10431, "geoB.js": 3611911, "atlasA.jpg": 251347, "atlasB.jpg": 1423001, "vue.js": 171, "vue.jpg": 60251, "glass_0.js": 843, "glass_1.js": 843, "glass_2.js": 5599, "glass_3.js": 5599, "glass_4.js": 22015, "glass_5.js": 22015};</script>
+<script>window.FILES_META={"meta.json": 510, "geoA.js": 10431, "geoB.js": 3611911, "atlasA.jpg": 257118, "atlasB.jpg": 1428772, "vue.js": 171, "vue.jpg": 66022, "glass_0.js": 843, "glass_1.js": 843, "glass_2.js": 5599, "glass_3.js": 5599, "glass_4.js": 22015, "glass_5.js": 22015, "probe_0.jpg": 669847, "probe_1.jpg": 654574, "probe_0_d.png": 144324, "probe_1_d.png": 152977};window.PROBES=[{"b": [2.0, -1.5, 1.6], "c": "probe_0.jpg", "d": "probe_0_d.png"}, {"b": [0.95, -1.75, 1.6], "c": "probe_1.jpg", "d": "probe_1_d.png"}];</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
@@ -60,9 +60,54 @@ else {
 const renderer = new THREE.WebGLRenderer({antialias: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.prepend(renderer.domElement);
+{ const gl = renderer.getContext(); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); }   // profondeurs lues telles quelles
+// Vues 360° rendues comme le 360° (même lumière, reflets, biseaux, plantes), projetées sur la 3D.
+// Pour chaque point affiché : on prend les 3 vues les plus proches de la personne, et seulement celles qui voient vraiment ce point.
+const PROBES = window.PROBES || [];
+const NP = 3, SIGMA = 1.0;
+const VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
+const FS = `
+uniform sampler2D map, c0, c1, c2, d0, d1, d2; uniform vec3 p0, p1, p2; uniform vec3 wt;
+varying vec2 vUv; varying vec3 vW; vec3 vN;
+vec4 probe(sampler2D C, sampler2D D, vec3 pc, float w){
+  if (w < 1e-4) return vec4(0.0);
+  vec3 v = vec3(vW.x, -vW.z, vW.y) - pc; float d = length(v); vec3 n = v/max(d, 1e-4);
+  vec2 uv = vec2(fract(0.5 - atan(n.y, n.x)*0.15915494), 0.5 + asin(clamp(n.z, -1.0, 1.0))*0.31830989);
+  vec4 dd = texture2D(D, uv); float s = (dd.r*65280.0 + dd.g*255.0)/65535.0*16.0;
+  float ok = step(abs(d - s), 0.03 + 0.02*d)*step(0.05, s);
+  // préférer la vue qui voit la surface de face et de près : bois net, pas étiré
+  vec3 nb = vec3(vN.x, -vN.z, vN.y); float f = abs(dot(nb, n)); float q = f*f/(0.3 + d*d);
+  return vec4(texture2D(C, uv).rgb, 1.0)*(w*ok*(0.02 + q));
+}
+void main(){
+  vN = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec4 a = probe(c0, d0, p0, wt.x) + probe(c1, d1, p1, wt.y) + probe(c2, d2, p2, wt.z);
+  vec3 lm = texture2D(map, vUv).rgb; float fb = 0.002;
+  gl_FragColor = vec4((a.rgb + lm*fb)/(a.a + fb), 1.0);
+}`;
+const PU = {c0: {value: null}, c1: {value: null}, c2: {value: null}, d0: {value: null}, d1: {value: null}, d2: {value: null},
+  p0: {value: new THREE.Vector3()}, p1: {value: new THREE.Vector3()}, p2: {value: new THREE.Vector3()}, wt: {value: new THREE.Vector3()}};
+const PTEX = []; const PMATS = [];
+function pmat(tex, side){
+  if (!PROBES.length) return new THREE.MeshBasicMaterial({map: tex, side: side || THREE.FrontSide});
+  const u = Object.assign({map: {value: tex}}, PU); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: VS, fragmentShader: FS, side: side || THREE.FrontSide, extensions: {derivatives: true}});
+  PMATS.push(m); return m;
+}
+function pickProbes(){                 // les 3 vues les plus proches, poids doux pour passer de l'une à l'autre sans saut
+  if (!PTEX.length) return;
+  const bx = pos.x, by = -pos.z; const L = PTEX.map((t, i) => { const p = PROBES[i].b, d2 = (p[0]-bx)**2 + (p[1]-by)**2; return {i, w: Math.exp(-d2/(SIGMA*SIGMA))}; }).sort((a, b) => b.w - a.w);
+  const cut = L.length > NP ? L[NP].w : 0;
+  for (let k = 0; k < NP; k++) {
+    const e = L[Math.min(k, L.length - 1)], ok = k < L.length; const t = PTEX[e.i];
+    PU['c' + k].value = t.c; PU['d' + k].value = t.d; PU['p' + k].value.set(...PROBES[e.i].b);
+    PU.wt.value.setComponent(k, ok ? Math.max(0, e.w - cut) : 0);
+  }
+}
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xbdac93);   // couleur du bord de la vue extérieure
 const cam = new THREE.PerspectiveCamera(70, 1, 0.05, 60);
 let pos = {x: START.x, z: START.z}, yaw = START.yaw, pitch = 0;
+{ const m = /v=([-\d.]+),([-\d.]+),([-\d.]+)(?:,([-\d.]+))?/.exec(location.hash);   // point de vue direct : #v=x,z,cap°,inclinaison°
+  if (m && free(+m[1], +m[2])) { pos = {x: +m[1], z: +m[2]}; yaw = +m[3]*Math.PI/180; pitch = (+m[4] || 0)*Math.PI/180; } }
 function resize(){
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h); cam.aspect = w/h;
   const hf = 72*Math.PI/180; let vf = 2*Math.atan(Math.tan(hf/2)/cam.aspect)*180/Math.PI;
@@ -82,10 +127,15 @@ async function getBin(name){
   const b = atob(t.slice(t.indexOf('"') + 1, t.lastIndexOf('"'))); const u = new Uint8Array(b.length);
   for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer;
 }
-async function getTex(name){
-  const buf = await getBuf(name); const blob = new Blob([buf], {type: 'image/jpeg'});
+async function getTex(name, raw){
+  const buf = await getBuf(name); const blob = new Blob([buf], {type: name.endsWith('.png') ? 'image/png' : 'image/jpeg'});
   const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(blob); });
-  const t = new THREE.Texture(img); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true; return t;
+  const t = new THREE.Texture(img);
+  if (raw) { t.generateMipmaps = false; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = raw === 'depth' ? THREE.NearestFilter : THREE.LinearFilter;
+    t.onUpdate = () => { t.image = {width: img.width, height: img.height}; URL.revokeObjectURL(img.src); };   // libère l'image une fois envoyée à la carte graphique (mémoire du téléphone)
+  }
+  else t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.needsUpdate = true; return t;
 }
 function geo(buf){
   const h = new Uint32Array(buf, 0, 3), nv = h[0], ni = h[1]; let o = 12;
@@ -95,11 +145,13 @@ function geo(buf){
 async function load(){
   const meta = JSON.parse(new TextDecoder().decode(await getBuf('meta.json')));
   const [gA, gB, tA, tB] = await Promise.all([getBin('geoA.bin'), getBin('geoB.bin'), getTex('atlasA.jpg'), getTex('atlasB.jpg')]);
-  scene.add(new THREE.Mesh(geo(gA), new THREE.MeshBasicMaterial({map: tA})));
-  scene.add(new THREE.Mesh(geo(gB), new THREE.MeshBasicMaterial({map: tB})));
-  try { const [gv, tv] = await Promise.all([getBin('vue.bin'), getTex('vue.jpg')]); scene.add(new THREE.Mesh(geo(gv), new THREE.MeshBasicMaterial({map: tv, side: THREE.DoubleSide}))); } catch (e) {}
+  for (const p of PROBES) { const [c, d] = await Promise.all([getTex(p.c, 'color'), getTex(p.d, 'depth')]); PTEX.push({c, d}); }
+  pickProbes();
+  scene.add(new THREE.Mesh(geo(gA), pmat(tA)));
+  scene.add(new THREE.Mesh(geo(gB), pmat(tB)));
+  try { const [gv, tv] = await Promise.all([getBin('vue.bin'), getTex('vue.jpg')]); scene.add(new THREE.Mesh(geo(gv), pmat(tv, THREE.DoubleSide))); } catch (e) {}
   for (const g of meta.glass || []) {
-    try { const b = await getBin(g.file); const m = new THREE.MeshBasicMaterial({color: new THREE.Color(...g.color), transparent: true, opacity: g.opacity, depthWrite: false, side: THREE.DoubleSide}); const mesh = new THREE.Mesh(geo(b), m); mesh.renderOrder = 2; scene.add(mesh); } catch (e) {}
+    try { const b = await getBin(g.file); const m = new THREE.MeshBasicMaterial({color: new THREE.Color(...g.color), transparent: true, opacity: g.opacity*(PROBES.length ? 0.3 : 1), depthWrite: false, side: THREE.DoubleSide}); const mesh = new THREE.Mesh(geo(b), m); mesh.renderOrder = 2; scene.add(mesh); } catch (e) {}
   }
   document.getElementById('load').style.display = 'none';
 }
@@ -135,6 +187,7 @@ function frame(t){
     else if (free(pos.x + dx, pos.z)) pos.x += dx;
     else if (free(pos.x, pos.z + dz)) pos.z += dz;
   }
+  pickProbes();
   cam.position.set(pos.x, EYE, pos.z);
   cam.lookAt(pos.x + Math.cos(yaw)*Math.cos(pitch), EYE + Math.sin(pitch), pos.z + Math.sin(yaw)*Math.cos(pitch));
   renderer.render(scene, cam); requestAnimationFrame(frame);
