@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cuisine D, marche libre</title>
+<meta name="claude:search" content="Visite en 3D d'une cuisine fermée où l'on marche librement, comme dans un jeu vidéo. On avance avec un joystick à l'écran et on regarde autour de soi en glissant le doigt, sans traverser les meubles. Bois clair, façades beige, pierre sombre veinée, poutre noire et spots carrés.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#15110e;color:#f4ede4;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 14px 10px;display:flex;gap:10px;align-items:center;justify-content:space-between;background:linear-gradient(#15110ecc,#15110e00);pointer-events:none}
+#top h1{font-size:16px;font-weight:600;margin:0}
+#top .b{pointer-events:auto;display:flex;gap:8px}
+button,a.btn{font:inherit;font-size:14px;color:#f4ede4;background:#2a221bcc;border:1px solid #ffffff33;border-radius:22px;min-height:40px;padding:8px 14px;text-decoration:none;display:inline-flex;align-items:center}
+button:focus-visible,a.btn:focus-visible{outline:2px solid #e0b27a;outline-offset:2px}
+#joy{position:fixed;left:max(22px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:#ffffff1f;border:2px solid #ffffff55;touch-action:none}
+#knob{position:absolute;left:39px;top:39px;width:50px;height:50px;border-radius:50%;background:#f4ede4dd;box-shadow:0 2px 8px #0008}
+#hint{position:fixed;right:14px;bottom:max(26px,env(safe-area-inset-bottom));max-width:52vw;text-align:right;font-size:13px;color:#f4ede4cc;pointer-events:none;transition:opacity .6s}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#15110e;z-index:5;text-align:center;padding:24px}
+#load .bar{width:min(320px,80vw);height:8px;border-radius:4px;background:#ffffff22;overflow:hidden;margin:14px auto 8px}
+#load .bar i{display:block;height:100%;width:0;background:#e0b27a}
+#load p{margin:0;color:#f4ede4bb;font-size:14px}
+</style>
+</head>
+<body>
+<div id="load"><div><div style="font-size:20px;font-weight:600">Cuisine D, marche libre</div><div class="bar"><i id="pb"></i></div><p id="pt">Chargement de la cuisine…</p></div></div>
+<div id="top"><h1>Cuisine D</h1><div class="b"><button id="reset" type="button">Revenir à l'entrée</button></div></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="hint">Joystick : avancer et reculer.<br>Glisser ailleurs : regarder autour de soi.</div>
+<script>window.FILES_META={"meta.json": 510, "geoA.js": 10431, "geoB.js": 3611911, "atlasA.jpg": 257118, "atlasB.jpg": 1428772, "vue.js": 171, "vue.jpg": 66022, "glass_0.js": 843, "glass_1.js": 843, "glass_2.js": 5599, "glass_3.js": 5599, "glass_4.js": 22015, "glass_5.js": 22015, "probe_0.jpg": 664076, "probe_0_d.png": 138554};window.PROBES=[{"b": [2.0, -1.5, 1.6], "c": "probe_0.jpg", "d": "probe_0_d.png"}];</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const FILES = window.FILES_META || {};
+const pb = document.getElementById('pb'), pt = document.getElementById('pt');
+const R = 0.21, EYE = 1.60, SPEED = 1.15, START = {x: 1.00, z: 1.65, yaw: 0.12};
+// obstacles en plan (cm) : x0, x1, y0, y1 (y du plan = z three.js)
+const OBST = [
+ [-10,250,-10,0],[340,425,-10,0],[400,425,0,305],[-10,425,295,305],[-10,0,105,295],[-10,0,-10,5],
+ [-160,-150,-140,305],[-160,-10,-150,-140],[-160,-10,295,305],[-10,0,-150,-10],
+ [180,190,-140,-10],[180,425,-140,-130],[420,425,-130,-10],
+ [-16,-12,78,173],
+ [336,400,0,235],[125,400,231,295],[0,125,233,295],[125,185,0,40],[183,245,0,65],[10,97,0,10],
+ [0,10,120,170],[8,74,112,144],[0,35,110,233],
+ [190,245,-130,-75],[350,410,-128,-70]
+].map(r => r.map(v => v/100));
+function free(x, z){
+  for (const [x0,x1,z0,z1] of OBST){
+    const cx = Math.max(x0, Math.min(x, x1)), cz = Math.max(z0, Math.min(z, z1));
+    if ((x-cx)**2 + (z-cz)**2 < R*R) return false;
+  }
+  return true;
+}
+window.__free = free;
+if (typeof THREE === 'undefined') { pt.textContent = "La 3D n'a pas pu se charger. Vérifie la connexion et recharge la page."; }
+else {
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+{ const gl = renderer.getContext(); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); }   // profondeurs lues telles quelles
+// Vues 360° rendues comme le 360° (même lumière, reflets, biseaux, plantes), projetées sur la 3D.
+// Pour chaque point affiché : on prend les 3 vues les plus proches de la personne, et seulement celles qui voient vraiment ce point.
+const PROBES = window.PROBES || [];
+const NP = 3, SIGMA = 1.0;
+const VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
+const FS = `
+uniform sampler2D map, c0, c1, c2, d0, d1, d2; uniform vec3 p0, p1, p2; uniform vec3 wt;
+varying vec2 vUv; varying vec3 vW;
+vec4 probe(sampler2D C, sampler2D D, vec3 pc, float w){
+  if (w < 1e-4) return vec4(0.0);
+  vec3 v = vec3(vW.x, -vW.z, vW.y) - pc; float d = length(v); vec3 n = v/max(d, 1e-4);
+  vec2 uv = vec2(fract(0.5 - atan(n.y, n.x)*0.15915494), 0.5 + asin(clamp(n.z, -1.0, 1.0))*0.31830989);
+  vec4 dd = texture2D(D, uv); float s = (dd.r*65280.0 + dd.g*255.0)/65535.0*16.0;
+  float ok = step(abs(d - s), 0.03 + 0.02*d)*step(0.05, s);
+  return vec4(texture2D(C, uv).rgb, 1.0)*(w*ok);
+}
+void main(){
+  vec4 a = probe(c0, d0, p0, wt.x) + probe(c1, d1, p1, wt.y) + probe(c2, d2, p2, wt.z);
+  vec3 lm = texture2D(map, vUv).rgb; float fb = 0.002;
+  gl_FragColor = vec4((a.rgb + lm*fb)/(a.a + fb), 1.0);
+}`;
+const PU = {c0: {value: null}, c1: {value: null}, c2: {value: null}, d0: {value: null}, d1: {value: null}, d2: {value: null},
+  p0: {value: new THREE.Vector3()}, p1: {value: new THREE.Vector3()}, p2: {value: new THREE.Vector3()}, wt: {value: new THREE.Vector3()}};
+const PTEX = []; const PMATS = [];
+function pmat(tex, side){
+  if (!PROBES.length) return new THREE.MeshBasicMaterial({map: tex, side: side || THREE.FrontSide});
+  const u = Object.assign({map: {value: tex}}, PU); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: VS, fragmentShader: FS, side: side || THREE.FrontSide});
+  PMATS.push(m); return m;
+}
+function pickProbes(){                 // les 3 vues les plus proches, poids doux pour passer de l'une à l'autre sans saut
+  if (!PTEX.length) return;
+  const bx = pos.x, by = -pos.z; const L = PTEX.map((t, i) => { const p = PROBES[i].b, d2 = (p[0]-bx)**2 + (p[1]-by)**2; return {i, w: Math.exp(-d2/(SIGMA*SIGMA))}; }).sort((a, b) => b.w - a.w);
+  const cut = L.length > NP ? L[NP].w : 0;
+  for (let k = 0; k < NP; k++) {
+    const e = L[Math.min(k, L.length - 1)], ok = k < L.length; const t = PTEX[e.i];
+    PU['c' + k].value = t.c; PU['d' + k].value = t.d; PU['p' + k].value.set(...PROBES[e.i].b);
+    PU.wt.value.setComponent(k, ok ? Math.max(0, e.w - cut) : 0);
+  }
+}
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xbdac93);   // couleur du bord de la vue extérieure
+const cam = new THREE.PerspectiveCamera(70, 1, 0.05, 60);
+let pos = {x: START.x, z: START.z}, yaw = START.yaw, pitch = 0;
+{ const m = /v=([-\d.]+),([-\d.]+),([-\d.]+)(?:,([-\d.]+))?/.exec(location.hash);   // point de vue direct : #v=x,z,cap°,inclinaison°
+  if (m && free(+m[1], +m[2])) { pos = {x: +m[1], z: +m[2]}; yaw = +m[3]*Math.PI/180; pitch = (+m[4] || 0)*Math.PI/180; } }
+function resize(){
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h); cam.aspect = w/h;
+  const hf = 72*Math.PI/180; let vf = 2*Math.atan(Math.tan(hf/2)/cam.aspect)*180/Math.PI;
+  cam.fov = Math.max(60, Math.min(92, vf)); cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+let got = 0, total = 0; for (const k in FILES) total += FILES[k];
+function prog(){ if (total) { pb.style.width = Math.min(100, got/total*100).toFixed(0) + '%'; pt.textContent = 'Chargement : ' + (got/1048576).toFixed(1) + ' sur ' + (total/1048576).toFixed(1) + ' Mo'; } }
+async function getBuf(name){
+  const r = await fetch(name); if (!r.ok) throw new Error(name);
+  const rd = r.body.getReader(); const parts = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; got += value.length; prog(); }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
+}
+async function getBin(name){
+  const t = new TextDecoder().decode(await getBuf(name.replace(/\.bin$/, '.js')));
+  const b = atob(t.slice(t.indexOf('"') + 1, t.lastIndexOf('"'))); const u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer;
+}
+async function getTex(name, raw){
+  const buf = await getBuf(name); const blob = new Blob([buf], {type: name.endsWith('.png') ? 'image/png' : 'image/jpeg'});
+  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(blob); });
+  const t = new THREE.Texture(img);
+  if (raw) { t.generateMipmaps = false; t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = raw === 'depth' ? THREE.NearestFilter : THREE.LinearFilter; }
+  else t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  t.needsUpdate = true; return t;
+}
+function geo(buf){
+  const h = new Uint32Array(buf, 0, 3), nv = h[0], ni = h[1]; let o = 12;
+  const P = new Float32Array(buf, o, nv*3); o += nv*12; const U = new Float32Array(buf, o, nv*2); o += nv*8; const I = new Uint32Array(buf, o, ni);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
+}
+async function load(){
+  const meta = JSON.parse(new TextDecoder().decode(await getBuf('meta.json')));
+  const [gA, gB, tA, tB] = await Promise.all([getBin('geoA.bin'), getBin('geoB.bin'), getTex('atlasA.jpg'), getTex('atlasB.jpg')]);
+  for (const p of PROBES) { const [c, d] = await Promise.all([getTex(p.c, 'color'), getTex(p.d, 'depth')]); PTEX.push({c, d}); }
+  pickProbes();
+  scene.add(new THREE.Mesh(geo(gA), pmat(tA)));
+  scene.add(new THREE.Mesh(geo(gB), pmat(tB)));
+  try { const [gv, tv] = await Promise.all([getBin('vue.bin'), getTex('vue.jpg')]); scene.add(new THREE.Mesh(geo(gv), pmat(tv, THREE.DoubleSide))); } catch (e) {}
+  for (const g of meta.glass || []) {
+    try { const b = await getBin(g.file); const m = new THREE.MeshBasicMaterial({color: new THREE.Color(...g.color), transparent: true, opacity: g.opacity*(PROBES.length ? 0.3 : 1), depthWrite: false, side: THREE.DoubleSide}); const mesh = new THREE.Mesh(geo(b), m); mesh.renderOrder = 2; scene.add(mesh); } catch (e) {}
+  }
+  document.getElementById('load').style.display = 'none';
+}
+load().catch(e => { pt.textContent = "La cuisine n'a pas pu se charger. Recharge la page."; });
+// commandes : joystick (avancer, reculer, pas de côté) et regard au doigt
+const joy = document.getElementById('joy'), knob = document.getElementById('knob'), hint = document.getElementById('hint');
+let jId = null, jx = 0, jy = 0, lookId = null, lx = 0, ly = 0;
+function joyMove(e){ const r = joy.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2; let dx = e.clientX - cx, dy = e.clientY - cy; const d = Math.hypot(dx, dy), m = 46; if (d > m) { dx *= m/d; dy *= m/d; } jx = dx/m; jy = dy/m; knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; }
+function hideHint(){ hint.style.opacity = '0'; }
+joy.addEventListener('pointerdown', e => { e.preventDefault(); jId = e.pointerId; joy.setPointerCapture(jId); joyMove(e); hideHint(); });
+joy.addEventListener('pointermove', e => { if (e.pointerId === jId) { e.preventDefault(); joyMove(e); } });
+const jEnd = e => { if (e.pointerId === jId) { jId = null; jx = jy = 0; knob.style.transform = ''; } };
+joy.addEventListener('pointerup', jEnd); joy.addEventListener('pointercancel', jEnd);
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => { if (lookId !== null) return; e.preventDefault(); lookId = e.pointerId; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(lookId); hideHint(); });
+cv.addEventListener('pointermove', e => { if (e.pointerId !== lookId) return; e.preventDefault(); const k = (72*Math.PI/180)/Math.max(320, innerWidth); yaw += (e.clientX - lx)*k; pitch = Math.max(-1.05, Math.min(1.05, pitch - (e.clientY - ly)*k)); lx = e.clientX; ly = e.clientY; });
+const lEnd = e => { if (e.pointerId === lookId) lookId = null; };
+cv.addEventListener('pointerup', lEnd); cv.addEventListener('pointercancel', lEnd);
+for (const ev of ['touchmove', 'gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), {passive: false});
+const keys = {}; addEventListener('keydown', e => keys[e.key.toLowerCase()] = true); addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+document.getElementById('reset').addEventListener('click', () => { pos = {x: START.x, z: START.z}; yaw = START.yaw; pitch = 0; });
+let last = performance.now();
+function frame(t){
+  const dt = Math.min(0.05, (t - last)/1000); last = t;
+  let fwd = -jy, side = jx;
+  if (keys['w'] || keys['arrowup'] || keys['z']) fwd += 1; if (keys['s'] || keys['arrowdown']) fwd -= 1;
+  if (keys['d'] || keys['arrowright']) side += 1; if (keys['a'] || keys['arrowleft'] || keys['q']) side -= 1;
+  const mag = Math.hypot(fwd, side); if (mag > 1) { fwd /= mag; side /= mag; }
+  if (mag > 0.08) {
+    const s = SPEED*dt, cx = Math.cos(yaw), sz = Math.sin(yaw);
+    const dx = (cx*fwd - sz*side)*s, dz = (sz*fwd + cx*side)*s;
+    if (free(pos.x + dx, pos.z + dz)) { pos.x += dx; pos.z += dz; }
+    else if (free(pos.x + dx, pos.z)) pos.x += dx;
+    else if (free(pos.x, pos.z + dz)) pos.z += dz;
+  }
+  pickProbes();
+  cam.position.set(pos.x, EYE, pos.z);
+  cam.lookAt(pos.x + Math.cos(yaw)*Math.cos(pitch), EYE + Math.sin(pitch), pos.z + Math.sin(yaw)*Math.cos(pitch));
+  renderer.render(scene, cam); requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
