@@ -19,6 +19,8 @@ button:focus-visible,a.btn:focus-visible{outline:2px solid #e0b27a;outline-offse
 #joy{position:fixed;left:max(22px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:#ffffff1f;border:2px solid #ffffff55;touch-action:none}
 #knob{position:absolute;left:39px;top:39px;width:50px;height:50px;border-radius:50%;background:#f4ede4dd;box-shadow:0 2px 8px #0008}
 #hint{position:fixed;right:14px;bottom:max(26px,env(safe-area-inset-bottom));max-width:52vw;text-align:right;font-size:13px;color:#f4ede4cc;pointer-events:none;transition:opacity .6s}
+#pbtn{display:flex;gap:8px}
+#pano{position:fixed;left:50%;bottom:max(26px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#2a221bdd;border:1px solid #ffffff33;border-radius:18px;padding:7px 14px;font-size:13px;color:#f4ede4;pointer-events:none;display:none;white-space:nowrap}
 #mouse{position:fixed;left:50%;top:max(58px,calc(env(safe-area-inset-top) + 48px));transform:translateX(-50%);background:#2a221bdd;border:1px solid #ffffff33;border-radius:18px;padding:7px 14px;font-size:13px;color:#f4ede4;pointer-events:none;display:none;white-space:nowrap}
 #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#ffffffaa;box-shadow:0 0 2px #000;pointer-events:none;display:none}
 body.locked #joy{display:none}
@@ -31,11 +33,11 @@ body.locked #cross{display:block}
 </head>
 <body>
 <div id="load"><div><div style="font-size:20px;font-weight:600">Cuisine D, marche libre</div><div class="bar"><i id="pb"></i></div><p id="pt">Chargement de la cuisine…</p></div></div>
-<div id="top"><h1>Cuisine D</h1><div class="b"><button id="reset" type="button">Revenir à l'entrée</button></div></div>
+<div id="top"><h1>Cuisine D</h1><div class="b"><span id="pbtn"></span></div></div>
 <div id="joy"><div id="knob"></div></div>
 <div id="hint">Joystick : avancer et reculer.<br>Glisser ailleurs : regarder autour de soi.</div>
-<div id="mouse"></div><div id="cross"></div>
-<script>window.FILES_META={"meta.json": 510, "geoA.js": 10431, "geoB.js": 3611911, "atlasA.jpg": 257118, "atlasB.jpg": 1428772, "vue.js": 171, "vue.jpg": 66022, "glass_0.js": 843, "glass_1.js": 843, "glass_2.js": 5599, "glass_3.js": 5599, "glass_4.js": 22015, "glass_5.js": 22015, "probe_0.jpg": 664076, "probe_1.jpg": 654574, "probe_0_d.png": 138554, "probe_1_d.png": 152977};window.PROBES=[{"b": [2.0, -1.5, 1.6], "c": "probe_0.jpg", "d": "probe_0_d.png"}, {"b": [0.95, -1.75, 1.6], "c": "probe_1.jpg", "d": "probe_1_d.png"}];</script>
+<div id="mouse"></div><div id="pano"></div><div id="cross"></div>
+<script>window.FILES_META={"meta.json": 510, "geoA.js": 10431, "geoB.js": 3611911, "atlasA.jpg": 257118, "atlasB.jpg": 1428772, "vue.js": 171, "vue.jpg": 66022, "glass_0.js": 843, "glass_1.js": 843, "glass_2.js": 5599, "glass_3.js": 5599, "glass_4.js": 22015, "glass_5.js": 22015, "probe_0.jpg": 664076, "probe_1.jpg": 654574, "probe_0_d.png": 138883, "probe_1_d.png": 153132};window.PROBES=[{"b": [2.0, -1.5, 1.6], "c": "probe_0.jpg", "d": "probe_0_d.png"}, {"b": [0.95, -1.75, 1.6], "c": "probe_1.jpg", "d": "probe_1_d.png"}];window.POINTS=[{"nom": "centre", "x": 200, "y": 150, "h": 160, "img": ["point1_g.jpg", "point1_d.jpg"]}];</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
@@ -83,8 +85,7 @@ vec4 probe(sampler2D C, sampler2D D, vec3 pc, float w){
   if (w < 1e-4) return vec4(0.0);
   vec3 v = vec3(vW.x, -vW.z, vW.y) - pc; float d = length(v); vec3 n = v/max(d, 1e-4);
   vec2 uv = vec2(fract(0.5 - atan(n.y, n.x)*0.15915494), 0.5 + asin(clamp(n.z, -1.0, 1.0))*0.31830989);
-  float tol = 0.02 + 0.012*d;
-  float ok = dep(D, uv, d, tol)*dep(D, uv + vec2(DX, 0.0), d, tol)*dep(D, uv - vec2(DX, 0.0), d, tol)*dep(D, uv + vec2(0.0, DY), d, tol)*dep(D, uv - vec2(0.0, DY), d, tol);
+  float ok = dep(D, uv, d, 0.025 + 0.015*d);
   // préférer la vue qui voit la surface de face et de près : bois net, pas étiré
   vec3 nb = vec3(vN.x, -vN.z, vN.y); float f = abs(dot(nb, n)); float q = f*f/(0.3 + d*d);
   return vec4(texture2D(C, uv).rgb, 1.0)*(w*ok*(0.02 + q));
@@ -102,6 +103,47 @@ function pmat(tex, side){
   if (!PROBES.length) return new THREE.MeshBasicMaterial({map: tex, side: side || THREE.FrontSide});
   const u = Object.assign({map: {value: tex}}, PU); const m = new THREE.ShaderMaterial({uniforms: u, vertexShader: VS, fragmentShader: FS, side: side || THREE.FrontSide, extensions: {derivatives: true}});
   PMATS.push(m); return m;
+}
+// ===== Points 360° (réutilisables pour toute la maison) =====
+// Un point = position sur le plan (x, y en cm), hauteur des yeux (h en cm), images du 360° (moitié gauche, moitié droite,
+// équirectangulaires rendues avec la caméra 360° de Blender : rotation (90°, 0, -90°)), nom du bouton.
+const POINTS = window.POINTS || [];
+const PVS = 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }';
+const PFS = `uniform sampler2D L, R; uniform vec3 C; uniform float op; varying vec3 vW;
+void main(){
+  vec3 d = normalize(vW - C); vec3 n = vec3(d.x, -d.z, d.y);
+  float u = fract(0.5 - atan(n.y, n.x)*0.15915494), t = 0.5 + asin(clamp(n.z, -1.0, 1.0))*0.31830989;
+  vec3 c = u < 0.5 ? texture2D(L, vec2(u*2.0, t)).rgb : texture2D(R, vec2(u*2.0 - 1.0, t)).rgb;
+  gl_FragColor = vec4(c, op);
+}`;
+let p360 = null, p360op = 0, p360tgt = 0, nearLock = null, stillT = 0;
+const panoTip = () => document.getElementById('pano');
+async function openPoint(i){
+  const P = POINTS[i]; pos = {x: P.x/100, z: P.y/100}; nearLock = i;
+  if (!P.mesh) {
+    panoTip().textContent = 'Chargement de la vue 360°…'; panoTip().style.display = 'block';
+    const [l, r] = await Promise.all([getTex(P.img[0], 'color'), getTex(P.img[1], 'color')]);
+    for (const t of [l, r]) t.wrapS = THREE.ClampToEdgeWrapping;
+    const m = new THREE.ShaderMaterial({uniforms: {L: {value: l}, R: {value: r}, C: {value: new THREE.Vector3(P.x/100, P.h/100, P.y/100)}, op: {value: 0}},
+      vertexShader: PVS, fragmentShader: PFS, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false});
+    P.mesh = new THREE.Mesh(new THREE.SphereGeometry(4, 64, 32), m); P.mesh.position.set(P.x/100, P.h/100, P.y/100); P.mesh.renderOrder = 10; P.mesh.visible = false; scene.add(P.mesh);
+  }
+  if (Math.hypot(pos.x - P.x/100, pos.z - P.y/100) > 0.01) return;
+  if (p360 && p360 !== P) p360.mesh.visible = false;
+  p360 = P; P.mesh.visible = true; p360tgt = 1;
+  panoTip().textContent = 'Vue 360° · ' + P.nom + ' · avance pour repartir'; panoTip().style.display = 'block';
+}
+function leavePoint(){ if (p360) { p360tgt = 0; panoTip().style.display = 'none'; } }
+function stepPoints(dt, moving){
+  if (p360) { p360op += Math.sign(p360tgt - p360op)*Math.min(Math.abs(p360tgt - p360op), dt/0.35); p360.mesh.material.uniforms.op.value = p360op;
+    if (p360tgt === 0 && p360op <= 0) { p360.mesh.visible = false; p360 = null; } }
+  if (moving) { if (p360 && p360tgt) leavePoint(); stillT = 0; } else stillT += dt;
+  for (let i = 0; i < POINTS.length; i++) {           // marcher jusqu'à l'anneau et s'arrêter : la vue 360° s'ouvre
+    const P = POINTS[i], d = Math.hypot(pos.x - P.x/100, pos.z - P.y/100);
+    if (nearLock === i && d > 0.4) nearLock = null;
+    if (d < 0.22 && nearLock !== i && stillT > 0.5 && !p360) openPoint(i);
+    if (P.ring) P.ring.visible = !(p360 === P && p360op > 0.99);
+  }
 }
 function pickProbes(){                 // les 3 vues les plus proches, poids doux pour passer de l'une à l'autre sans saut
   if (!PTEX.length) return;
@@ -169,6 +211,13 @@ async function load(){
     }
     try { const b = await getBin(g.file); const m = new THREE.MeshBasicMaterial({color: new THREE.Color(...g.color), transparent: true, opacity: g.opacity*(PROBES.length ? 0.3 : 1), depthWrite: false, side: THREE.DoubleSide}); const mesh = new THREE.Mesh(geo(b), m); mesh.renderOrder = 2; scene.add(mesh); } catch (e) {}
   }
+  POINTS.forEach((P, i) => {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 48), new THREE.MeshBasicMaterial({color: 0xe0b27a, transparent: true, opacity: 0.85, depthWrite: false}));
+    ring.rotation.x = -Math.PI/2; ring.position.set(P.x/100, 0.012, P.y/100); ring.renderOrder = 3; ring.userData.point = i; P.ring = ring; scene.add(ring);
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = '360° ' + P.nom; b.addEventListener('click', () => { if (document.pointerLockElement) document.exitPointerLock(); openPoint(i); });
+    document.getElementById('pbtn').appendChild(b);
+  });
+  POINTS.forEach((P, i) => { if (Math.hypot(pos.x - P.x/100, pos.z - P.y/100) < 0.4) nearLock = i; });   // pas d'ouverture toute seule au départ
   document.getElementById('load').style.display = 'none';
 }
 load().catch(e => { pt.textContent = "La cuisine n'a pas pu se charger. Recharge la page."; });
@@ -217,6 +266,15 @@ document.addEventListener('mousemove', e => {                         // souris 
   if (Math.abs(mx) > 300 || Math.abs(my) > 300) return;              // pics envoyés par certains navigateurs
   turn(mx, my, SENS);
 });
+const ray = new THREE.Raycaster(); let downAt = null;
+cv.addEventListener('pointerdown', e => { downAt = {x: e.clientX, y: e.clientY, t: performance.now()}; }, true);
+cv.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8 || performance.now() - downAt.t > 400) return;
+  const lockedNow = document.pointerLockElement === cv;
+  const ndc = lockedNow ? new THREE.Vector2(0, 0) : new THREE.Vector2(e.clientX/innerWidth*2 - 1, -e.clientY/innerHeight*2 + 1);
+  ray.setFromCamera(ndc, cam); const hits = ray.intersectObjects(POINTS.map(P => P.ring).filter(Boolean));
+  if (hits.length) openPoint(hits[0].object.userData.point);
+}, true);
 const lEnd = e => { if (e.pointerId === lookId) lookId = null; };
 cv.addEventListener('pointerup', lEnd); cv.addEventListener('pointercancel', lEnd);
 for (const ev of ['touchmove', 'gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault(), {passive: false});
@@ -225,7 +283,6 @@ const KEYMAP = {KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', A
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k) { keys[k] = true; e.preventDefault(); hideHint(); } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-document.getElementById('reset').addEventListener('click', () => { pos = {x: START.x, z: START.z}; yaw = START.yaw; pitch = 0; });
 let last = performance.now();
 function frame(t){
   const dt = Math.min(0.05, (t - last)/1000); last = t;
@@ -239,7 +296,7 @@ function frame(t){
     else if (free(pos.x + dx, pos.z)) pos.x += dx;
     else if (free(pos.x, pos.z + dz)) pos.z += dz;
   }
-  pickProbes();
+  pickProbes(); stepPoints(dt, mag > 0.08);
   cam.position.set(pos.x, EYE, pos.z);
   cam.lookAt(pos.x + Math.cos(yaw)*Math.cos(pitch), EYE + Math.sin(pitch), pos.z + Math.sin(yaw)*Math.cos(pitch));
   renderer.render(scene, cam); requestAnimationFrame(frame);
