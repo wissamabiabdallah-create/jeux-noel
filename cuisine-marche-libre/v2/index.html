@@ -214,7 +214,7 @@ async function load(){
   POINTS.forEach((P, i) => {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 48), new THREE.MeshBasicMaterial({color: 0xe0b27a, transparent: true, opacity: 0.85, depthWrite: false}));
     ring.rotation.x = -Math.PI/2; ring.position.set(P.x/100, 0.012, P.y/100); ring.renderOrder = 3; ring.userData.point = i; P.ring = ring; scene.add(ring);
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = '360° ' + P.nom; b.addEventListener('click', () => { if (document.pointerLockElement) document.exitPointerLock(); openPoint(i); });
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = '360° ' + P.nom; b.addEventListener('click', () => { if (document.pointerLockElement) document.exitPointerLock(); b.blur(); openPoint(i); });
     document.getElementById('pbtn').appendChild(b);
   });
   POINTS.forEach((P, i) => { if (Math.hypot(pos.x - P.x/100, pos.z - P.y/100) < 0.4) nearLock = i; });   // pas d'ouverture toute seule au départ
@@ -246,11 +246,12 @@ document.addEventListener('pointerlockchange', () => {
   const on = locked(); document.body.classList.toggle('locked', on); skipMove = on ? 2 : 0;
   tip(on ? 'Échap : libérer la souris' : ''); if (on) hideHint();
 });
-document.addEventListener('pointerlockerror', () => { lockFailed = true; tip('Glisse avec la souris pour regarder autour de toi'); setTimeout(() => tip(''), 3500); });
+let lockFails = 0;
+document.addEventListener('pointerlockerror', () => { lockFails++; lockFailed = lockFails >= 2; if (lockFailed) { tip('Glisse avec la souris pour regarder autour de toi'); setTimeout(() => tip(''), 3500); } });
 function turn(dx, dy, k){ yaw += dx*k; pitch = Math.max(-1.45, Math.min(1.45, pitch - dy*k)); }
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && CAN_LOCK && !lockFailed) {
-    if (!locked()) { e.preventDefault(); try { const r = cv.requestPointerLock({unadjustedMovement: true}); if (r && r.catch) r.catch(() => { try { const r2 = cv.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => { lockFailed = true; }); } catch (x) { lockFailed = true; } }); } catch (x) { lockFailed = true; } }
+    if (!locked()) { e.preventDefault(); try { const r = cv.requestPointerLock({unadjustedMovement: true}); if (r && r.catch) r.catch(() => { try { const r2 = cv.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => {}); } catch (x) { lockFailed = true; } }); } catch (x) { lockFailed = true; } }
     return;
   }
   if (lookId !== null) return; e.preventDefault(); lookId = e.pointerId; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(lookId); hideHint();
